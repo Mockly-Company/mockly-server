@@ -65,6 +65,19 @@ class LocalInterviewMeetupControllerTest extends MeetupApiTestSupport {
     }
 
     @Test
+    @DisplayName("모임 찾기와 내 모임 - 성공: 모임마다 모집 마감 시각을 보낸다")
+    void lists_returnRecruitDeadline() throws Exception {
+        Instant startsAt = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        LocalInterviewMeetup meetup = saveMeetup(hostUser, "연남동 모의면접", LATITUDE, LONGITUDE, startsAt, 4);
+        String recruitDeadline = meetup.getRecruitDeadline().toString();
+
+        search(applicantToken)
+                .andExpect(jsonPath("$.data.meetups[0].recruitDeadline").value(recruitDeadline));
+        myMeetups(hostToken)
+                .andExpect(jsonPath("$.data.meetups[0].recruitDeadline").value(recruitDeadline));
+    }
+
+    @Test
     @DisplayName("GET /api/local-interview-meetups - 성공: DB 레벨 Haversine 반경 필터링(바운딩박스 모서리 제외) 및 페이지네이션 정확성, size 상한 검증")
     void searchMeetups_dbPaginationAndRadiusExclusion() throws Exception {
         Instant now = Instant.now();
