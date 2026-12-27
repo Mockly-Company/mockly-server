@@ -23,6 +23,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByIdAndLocalInterviewSuspendedAtIsNotNull(UUID userId);
 
+    boolean existsByIdAndDeletedAtIsNullAndLocalInterviewSuspendedAtIsNull(UUID userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :userId")
     Optional<User> findByIdForUpdate(UUID userId);

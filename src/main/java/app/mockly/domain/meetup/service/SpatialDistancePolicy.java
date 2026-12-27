@@ -77,6 +77,9 @@ public class SpatialDistancePolicy {
         if (criteria.size() < 1 || criteria.size() > MAX_PAGE_SIZE) {
             throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "size는 1 이상 " + MAX_PAGE_SIZE + " 이하여야 합니다.");
         }
+        if (criteria.page() > Integer.MAX_VALUE / criteria.size()) {
+            throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "page가 너무 큽니다.");
+        }
 
         boolean hasAnyRadius = criteria.latitude() != null
                 || criteria.longitude() != null
@@ -169,8 +172,9 @@ public class SpatialDistancePolicy {
         return (int) Math.round(EARTH_RADIUS_METERS * c);
     }
 
-    private void validateCoordinate(double latitude, double longitude) {
-        if (latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    public void validateCoordinate(double latitude, double longitude) {
+        // NaN은 어느 쪽과 견줘도 거짓이라, 벗어났는지가 아니라 범위 안인지를 확인한다.
+        if (!(Math.abs(latitude) <= 90.0 && Math.abs(longitude) <= 180.0)) {
             throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "유효하지 않은 위도 또는 경도 값입니다.");
         }
     }

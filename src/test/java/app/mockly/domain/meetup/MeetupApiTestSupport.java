@@ -232,6 +232,23 @@ public abstract class MeetupApiTestSupport {
                 .content("{\"status\": \"" + result + "\"}"));
     }
 
+    protected ResultActions report(
+            LocalInterviewMeetup meetup, String token, UUID participantId, String reason, String detail) throws Exception {
+        String participantIdJson = participantId == null ? "null" : "\"" + participantId + "\"";
+        return reportWith(meetup.getId(), token, participantIdJson, "\"" + reason + "\"", detail);
+    }
+
+    protected ResultActions reportWith(
+            Object meetupId, String token, String participantIdJson, String reasonJson, String detail) throws Exception {
+        String detailJson = detail == null ? "null" : objectMapper.writeValueAsString(detail);
+        return mockMvc.perform(post("/api/local-interview-meetups/{meetupId}/reports", meetupId)
+                .header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"participantId\": " + participantIdJson
+                        + ", \"reason\": " + reasonJson
+                        + ", \"detail\": " + detailJson + "}"));
+    }
+
     protected ResultActions withdraw(User user, String token) throws Exception {
         return mockMvc.perform(delete("/api/users/{userId}", user.getId()).header("Authorization", token));
     }

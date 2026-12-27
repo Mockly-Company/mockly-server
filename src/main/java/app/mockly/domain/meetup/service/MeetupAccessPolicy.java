@@ -52,7 +52,7 @@ public class MeetupAccessPolicy {
         return GRANTS.get(permission).contains(relation);
     }
 
-    /** 차단한 사이면 숨길 모임인지. 함께한 지난 모임은 나중에라도 신고할 수 있게 남긴다. */
+    /** 내가 방장을 차단했으면 내 모임에서 뺄 모임인지. 함께한 지난 모임은 남긴다. */
     public boolean isHiddenByBlock(LocalInterviewMeetup meetup, MeetupRelation relation, Instant now) {
         boolean attended = relation == APPROVED && meetup.hasStarted(now) && !meetup.isCancelled();
         return relation != HOST && !attended;

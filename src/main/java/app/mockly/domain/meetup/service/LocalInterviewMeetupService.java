@@ -165,6 +165,7 @@ public class LocalInterviewMeetupService {
 
         Integer distanceMeters = null;
         if (latitude != null && longitude != null) {
+            spatialDistancePolicy.validateCoordinate(latitude, longitude);
             distanceMeters = spatialDistancePolicy.calculateDistanceMeters(
                     latitude, longitude, meetup.getApproximateLatitude(), meetup.getApproximateLongitude());
             locationUsageRecordRepository.save(
@@ -195,7 +196,7 @@ public class LocalInterviewMeetupService {
                 meetup.getRecruitDeadline(),
                 access.myRecord() != null ? access.myRecord().getStatus() : null,
                 access.relation() == MeetupRelation.HOST,
-                meetup.isCancelled()
+                meetup.isCalledOff()
         );
     }
 

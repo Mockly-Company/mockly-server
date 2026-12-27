@@ -11,7 +11,6 @@ import app.mockly.domain.meetup.repository.MeetupReportRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.UUID;
@@ -19,7 +18,6 @@ import java.util.UUID;
 import static com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document;
 import static com.epages.restdocs.apispec.ResourceDocumentation.resource;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -136,22 +134,5 @@ class MeetupReportControllerTest extends MeetupApiTestSupport {
     private ResultActions assertInvalid(ResultActions result) throws Exception {
         return result.andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
-    }
-
-    private ResultActions report(
-            LocalInterviewMeetup meetup, String token, UUID participantId, String reason, String detail) throws Exception {
-        String participantIdJson = participantId == null ? "null" : "\"" + participantId + "\"";
-        return reportWith(meetup.getId(), token, participantIdJson, "\"" + reason + "\"", detail);
-    }
-
-    private ResultActions reportWith(
-            Object meetupId, String token, String participantIdJson, String reasonJson, String detail) throws Exception {
-        String detailJson = detail == null ? "null" : objectMapper.writeValueAsString(detail);
-        return mockMvc.perform(post("/api/local-interview-meetups/{meetupId}/reports", meetupId)
-                .header("Authorization", token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"participantId\": " + participantIdJson
-                        + ", \"reason\": " + reasonJson
-                        + ", \"detail\": " + detailJson + "}"));
     }
 }

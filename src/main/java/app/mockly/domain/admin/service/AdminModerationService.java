@@ -46,10 +46,10 @@ public class AdminModerationService {
 
     @Transactional(readOnly = true)
     public GetAdminReportsResponse getReports(MeetupReportStatus status, int page, int size) {
-        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE || page > Integer.MAX_VALUE / size) {
             throw new BusinessException(
                     ApiStatusCode.VALIDATION_ERROR,
-                    "page는 1 이상, size는 1 이상 " + MAX_PAGE_SIZE + " 이하여야 합니다."
+                    "page나 size가 범위를 벗어났습니다. size는 최대 " + MAX_PAGE_SIZE + "입니다."
             );
         }
         Page<MeetupReport> reports = reportRepository.findAllByStatusWithTarget(status, PageRequest.of(page - 1, size));

@@ -6,12 +6,14 @@ import app.mockly.domain.meetup.entity.LocalInterviewMeetup;
 import app.mockly.domain.meetup.entity.LocalInterviewMeetupParticipant;
 import app.mockly.domain.meetup.entity.MeetupParticipationStatus;
 import app.mockly.domain.meetup.repository.UserBlockRepository;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Instant;
@@ -90,6 +92,69 @@ class UserBlockControllerTest extends MeetupApiTestSupport {
     }
 
     @Test
+    @DisplayName("방장이 차단한 신청자는 거절된 신청자와 완전히 같은 응답을 받는다. 다르면 차단당한 것이 드러난다")
+    void block_looksTheSameAsRejection() throws Exception {
+        LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
+        LocalInterviewMeetupParticipant rejected = savePending(meetup, applicantUser);
+        LocalInterviewMeetupParticipant blocked = savePending(meetup, thirdUser);
+
+        review(meetup, rejected.getId(), "REJECTED").andExpect(status().isOk());
+        block(blocked, hostToken).andExpect(status().isOk());
+
+        detail(meetup, applicantToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.myParticipationStatus").value("REJECTED"));
+        search(applicantToken).andExpect(jsonPath("$.data.meetups.length()").value(1));
+        assertThat(answerOf(detail(meetup, thirdToken))).isEqualTo(answerOf(detail(meetup, applicantToken)));
+        assertThat(answerOf(search(thirdToken))).isEqualTo(answerOf(search(applicantToken)));
+        assertThat(answerOf(myMeetups(thirdToken))).isEqualTo(answerOf(myMeetups(applicantToken)));
+        assertThat(answerOf(join(meetup, thirdToken))).isEqualTo(answerOf(join(meetup, applicantToken)));
+        assertThat(answerOf(leave(meetup, thirdToken))).isEqualTo(answerOf(leave(meetup, applicantToken)));
+    }
+
+    @ParameterizedTest(name = "차단당하기 전 상태: {0}")
+    @ValueSource(strings = {"PENDING", "APPROVED", "CANCELLED"})
+    @DisplayName("방장이 먼저 차단해도 신청하거나 참여했던 사람은 모임과 방장을 신고하고 차단할 수 있다. 다시 신청할 수는 없다")
+    void blockedByHost_canStillReportAndBlock(String before) throws Exception {
+        LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
+        LocalInterviewMeetupParticipant host = recordOf(meetup, hostUser);
+        LocalInterviewMeetupParticipant me = before.equals("APPROVED")
+                ? saveApproved(meetup, applicantUser)
+                : savePending(meetup, applicantUser);
+        if (before.equals("CANCELLED")) {
+            leave(meetup, applicantToken).andExpect(status().isOk());
+        }
+
+        block(me, hostToken).andExpect(status().isOk());
+
+        report(meetup, applicantToken, null, "SCAM", null).andExpect(status().isOk());
+        report(meetup, applicantToken, host.getId(), "SCAM", null).andExpect(status().isOk());
+        join(meetup, applicantToken)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("거절된 모임에는 다시 신청할 수 없습니다."));
+        block(host, applicantToken).andExpect(status().isOk());
+        assertThat(blockRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("방장이 모임을 취소하고 차단해도, 내가 방장을 먼저 차단해도 신고할 수 있다")
+    void report_afterCancelOrMyBlock() throws Exception {
+        LocalInterviewMeetup cancelled = saveMeetup("취소된 모임");
+        LocalInterviewMeetupParticipant me = saveApproved(cancelled, applicantUser);
+        cancel(cancelled, hostToken).andExpect(status().isOk());
+        block(me, hostToken).andExpect(status().isOk());
+        LocalInterviewMeetup blockedByMe = saveMeetup("내가 차단한 방장의 모임");
+        saveApproved(blockedByMe, thirdUser);
+        block(recordOf(blockedByMe, hostUser), thirdToken).andExpect(status().isOk());
+
+        detail(cancelled, applicantToken).andExpect(jsonPath("$.data.isCancelled").value(true));
+        report(cancelled, applicantToken, null, "SCAM", null).andExpect(status().isOk());
+        search(thirdToken).andExpect(jsonPath("$.data.meetups.length()").value(0));
+        report(blockedByMe, thirdToken, recordOf(blockedByMe, hostUser).getId(), "SAFETY", null)
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("내 모임: 내가 차단한 방장의 모임은 빠지고, 나를 차단한 방장의 모임은 거절된 모임으로 남는다")
     void block_myMeetups() throws Exception {
         LocalInterviewMeetup theirs = saveMeetup("상대 모임");
@@ -142,11 +207,7 @@ class UserBlockControllerTest extends MeetupApiTestSupport {
         detail(past, applicantToken).andExpect(status().isOk());
         myMeetups(applicantToken).andExpect(jsonPath("$.data.meetups.length()").value(1));
         myMeetups(hostToken).andExpect(jsonPath("$.data.meetups[0].currentParticipants").value(2));
-        mockMvc.perform(post("/api/local-interview-meetups/{meetupId}/reports", past.getId())
-                        .header("Authorization", applicantToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"participantId\": \"" + host.getId() + "\", \"reason\": \"HARASSMENT\"}"))
-                .andExpect(status().isOk());
+        report(past, applicantToken, host.getId(), "HARASSMENT", null).andExpect(status().isOk());
     }
 
     @Test
@@ -188,12 +249,13 @@ class UserBlockControllerTest extends MeetupApiTestSupport {
     }
 
     @Test
-    @DisplayName("차단을 풀면 모임이 다시 보이지만 취소된 참여는 돌아오지 않는다")
+    @DisplayName("차단을 풀면 모임이 다시 보이지만 취소된 참여는 돌아오지 않는다. 다시 신청할 수는 있다")
     void unblock_success() throws Exception {
         LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
         LocalInterviewMeetupParticipant me = saveApproved(meetup, applicantUser);
         block(recordOf(meetup, hostUser), applicantToken).andExpect(status().isOk());
         UUID blockId = blockRepository.findAll().getFirst().getId();
+        join(meetup, applicantToken).andExpect(status().isBadRequest());
 
         unblock(blockId, applicantToken)
                 .andExpect(status().isOk())
@@ -206,6 +268,7 @@ class UserBlockControllerTest extends MeetupApiTestSupport {
                 .andExpect(jsonPath("$.data.myParticipationStatus").value("CANCELLED"));
         search(applicantToken).andExpect(jsonPath("$.data.meetups.length()").value(1));
         assertThat(me.getStatus()).isEqualTo(MeetupParticipationStatus.CANCELLED);
+        join(meetup, applicantToken).andExpect(status().isOk());
     }
 
     @Test
@@ -259,6 +322,14 @@ class UserBlockControllerTest extends MeetupApiTestSupport {
 
         assertThat(blockRepository.count()).isEqualTo(1);
         getBlocks(thirdToken).andExpect(jsonPath("$.data.blocks[0].meetupTitle").value("방장의 모임"));
+    }
+
+    /** 답한 시각만 뺀 응답 전체 */
+    private String answerOf(ResultActions result) throws Exception {
+        MockHttpServletResponse response = result.andReturn().getResponse();
+        ObjectNode body = (ObjectNode) objectMapper.readTree(response.getContentAsString());
+        body.remove("timestamp");
+        return response.getStatus() + " " + body;
     }
 
     private ResultActions block(LocalInterviewMeetupParticipant target, String token) throws Exception {

@@ -8,6 +8,8 @@ import app.mockly.domain.meetup.entity.LocationUsageRecord;
 import app.mockly.domain.meetup.repository.LocationUsageRecordRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -80,6 +82,24 @@ class LocationUsageRecordTest extends MeetupApiTestSupport {
                 .andExpect(status().isBadRequest());
         searchFrom("NO_SUCH_CENTER").andExpect(status().isBadRequest());
         detailFromDevice(UUID.randomUUID()).andExpect(status().isNotFound());
+
+        assertThat(recordRepository.count()).isZero();
+    }
+
+    @ParameterizedTest(name = "위도 {0}, 경도 {1}")
+    @CsvSource({"91, 127", "37, 181", "NaN, 127", "37, Infinity"})
+    @DisplayName("있을 수 없는 좌표로는 검색도 거리 계산도 하지 않고, 위치를 쓴 것으로 남기지도 않는다 (400)")
+    void impossibleCoordinates_areRefused(String latitude, String longitude) throws Exception {
+        LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
+
+        for (String path : new String[]{"", "/" + meetup.getId()}) {
+            mockMvc.perform(get("/api/local-interview-meetups" + path)
+                            .header("Authorization", applicantToken)
+                            .param("latitude", latitude)
+                            .param("longitude", longitude))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        }
 
         assertThat(recordRepository.count()).isZero();
     }

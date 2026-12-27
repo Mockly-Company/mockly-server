@@ -100,7 +100,7 @@ public class AdminDocs {
                 .privateResource(true)
                 .tag(TAG)
                 .summary("모임 숨기기와 되돌리기 (관리자 전용)")
-                .description("숨긴 모임은 검색에서 빠지고 상세는 방장을 포함해 모두에게 404입니다. 내 모임에는 isCancelled=true로 남습니다.")
+                .description("숨긴 모임은 검색에서 빠지고, 신청하거나 참여한 적이 없는 사람에게는 상세가 404입니다. 방장과 신청하거나 참여한 사람에게는 isCancelled=true로 보입니다.")
                 .requestHeaders(REQUEST_HEADERS)
                 .pathParameters(parameterWithName("meetupId").description("모임 ID (UUID)"))
                 .requestFields(

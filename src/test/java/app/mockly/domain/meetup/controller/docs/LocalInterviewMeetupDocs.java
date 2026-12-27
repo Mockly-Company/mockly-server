@@ -94,7 +94,7 @@ public class LocalInterviewMeetupDocs {
             fieldWithPath("recruitDeadline").description("모집 마감 시각 (ISO-8601)").type(SimpleType.STRING),
             fieldWithPath("myParticipationStatus").description("내 참여 상태 (PENDING | APPROVED | REJECTED | CANCELLED | null)").type(SimpleType.STRING).optional(),
             fieldWithPath("amIHost").description("로그인 사용자의 방장 여부").type(SimpleType.BOOLEAN),
-            fieldWithPath("isCancelled").description("방장이 취소한 모임인지. true면 신청·심사·참여 취소를 할 수 없다.").type(SimpleType.BOOLEAN)
+            fieldWithPath("isCancelled").description("방장이 취소했거나 운영자가 숨긴 모임인지. true면 신청·심사·참여 취소를 할 수 없다.").type(SimpleType.BOOLEAN)
     );
 
     private static final List<FieldDescriptor> CREATE_REQUEST_FIELDS = List.of(
@@ -141,7 +141,7 @@ public class LocalInterviewMeetupDocs {
             fieldWithPath("meetups[].myParticipationStatus").description("내 참여 상태 (PENDING | APPROVED | REJECTED | CANCELLED)").type(SimpleType.STRING),
             fieldWithPath("meetups[].pendingApplicantCount").description("승인 대기 신청자 수 (방장인 경우 집계, 참여자는 0)").type(SimpleType.NUMBER),
             fieldWithPath("meetups[].endsAt").description("종료 시각").type(SimpleType.STRING),
-            fieldWithPath("meetups[].isCancelled").description("방장이 취소했거나 운영자가 숨긴 모임인지. 숨긴 모임의 상세는 404").type(SimpleType.BOOLEAN)
+            fieldWithPath("meetups[].isCancelled").description("방장이 취소했거나 운영자가 숨긴 모임인지").type(SimpleType.BOOLEAN)
     );
 
     private static final List<FieldDescriptor> JOIN_REQUEST_FIELDS = List.of(
@@ -210,7 +210,7 @@ public class LocalInterviewMeetupDocs {
                 .privateResource(true)
                 .tag(TAG)
                 .summary("동네면접 모임 상세 조회")
-                .description("모임 상세 정보와 승인된 참여자 요약을 조회합니다. 장소 이름, 상세 주소, 실제 좌표, 참여자 닉네임은 방장과 확정 참여자에게만 보냅니다. 볼 수 없는 모임은 404로 답합니다.")
+                .description("모임 상세 정보와 승인된 참여자 요약을 조회합니다. 장소 이름, 상세 주소, 실제 좌표, 참여자 닉네임은 방장과 확정 참여자에게만 보냅니다. 숨긴 모임과 차단한 사이의 모임은 신청하거나 참여한 적이 없으면 404입니다.")
                 .requestHeaders(REQUEST_HEADERS)
                 .pathParameters(parameterWithName("meetupId").description("모임 ID (UUID)"))
                 .responseFields(ApiResponseDocs.withDataFields(DETAIL_RESPONSE_FIELDS))
@@ -429,7 +429,7 @@ public class LocalInterviewMeetupDocs {
                 .privateResource(true)
                 .tag(TAG)
                 .summary("동네면접 모임 / 참여자 신고")
-                .description("볼 수 있는 모임이나 그 모임의 사람을 신고합니다. 확정 전에는 방장만, 확정되면 다른 참여자도, 방장은 신청자까지 신고할 수 있습니다. 같은 사람이 여러 번 신고해도 받고, 상대에게 알리지 않습니다.")
+                .description("볼 수 있는 모임이나 그 모임의 사람을 신고합니다. 신청하거나 참여한 모임은 방장이 나를 차단하거나 운영자가 숨긴 뒤에도 신고할 수 있습니다. 확정 전에는 방장만, 확정되면 다른 참여자도, 방장은 신청자까지 신고할 수 있습니다. 같은 사람이 여러 번 신고해도 받고, 상대에게 알리지 않습니다.")
                 .requestHeaders(REQUEST_HEADERS)
                 .pathParameters(parameterWithName("meetupId").description("모임 ID (UUID)"))
                 .requestFields(REPORT_REQUEST_FIELDS)

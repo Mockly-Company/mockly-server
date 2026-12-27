@@ -76,8 +76,8 @@ class MeetupAccessPolicyTest {
             APPROVED | X | O | X
             HOST     | O | O | O
             """)
-    @DisplayName("차단한 사이에 보이는 모임은 확정된 채 시작한 모임, 곧 함께한 지난 모임뿐이다")
-    void visibilityBetweenBlockedUsers(MeetupRelation relation, char upcoming, char started, char cancelled) {
+    @DisplayName("내가 차단한 방장의 모임 가운데 내 모임에 남는 것은 확정된 채 시작한 모임, 곧 함께한 지난 모임뿐이다")
+    void visibilityAfterMyBlock(MeetupRelation relation, char upcoming, char started, char cancelled) {
         assertThat(visibility(relation, meetupAt(NOW.plusSeconds(1), null))).isEqualTo(upcoming);
         assertThat(visibility(relation, meetupAt(NOW, null))).isEqualTo(started);
         assertThat(visibility(relation, meetupAt(NOW, NOW.minusSeconds(60)))).isEqualTo(cancelled);

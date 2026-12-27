@@ -133,6 +133,11 @@ public class LocalInterviewMeetup extends BaseEntity {
         return this.hiddenAt != null;
     }
 
+    /** 취소됐거나 운영자가 숨겨 열리지 않는 모임인지. 방장과 참여자에게는 둘 다 취소된 모임으로 보인다. */
+    public boolean isCalledOff() {
+        return isCancelled() || isHidden();
+    }
+
     public void hide(Instant now) {
         this.hiddenAt = now;
     }

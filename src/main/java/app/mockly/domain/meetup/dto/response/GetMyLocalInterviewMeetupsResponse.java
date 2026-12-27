@@ -37,8 +37,6 @@ public record GetMyLocalInterviewMeetupsResponse(
                 int pendingApplicantCount
         ) {
             LocalInterviewMeetup meetup = participant.getMeetup();
-            // 숨긴 모임이 목록에서 말없이 사라지면 약속 장소로 갈 수 있어 취소로 알린다.
-            boolean isCancelled = meetup.isCancelled() || meetup.isHidden();
             return new MyMeetupItem(
                     meetup.getId().toString(),
                     meetup.getTitle(),
@@ -56,9 +54,9 @@ public record GetMyLocalInterviewMeetupsResponse(
                     place.longitude(),
                     participant.isHost() ? MeetupMemberRole.HOST : MeetupMemberRole.PARTICIPANT,
                     participant.getStatus(),
-                    isCancelled ? 0 : pendingApplicantCount,
+                    meetup.isCalledOff() ? 0 : pendingApplicantCount,
                     meetup.getEndsAt(),
-                    isCancelled
+                    meetup.isCalledOff()
             );
         }
     }

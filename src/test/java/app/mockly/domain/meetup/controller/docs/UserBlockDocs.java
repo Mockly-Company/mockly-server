@@ -40,7 +40,7 @@ public class UserBlockDocs {
                 .summary("동네면접 사용자 차단")
                 .description("""
                         서로가 만든 모임이 양쪽 모두에게서 보이지 않게 됩니다. 아직 시작하지 않은 상대 모임에서 나는 취소(CANCELLED)로 빠지고, 내 모임에서 상대는 거절(REJECTED)로 바뀝니다.
-                        다른 사람이 연 모임과 함께한 지난 모임은 그대로 남습니다. 이미 차단한 사람이면 그대로 성공하고, 상대에게 알리지 않습니다.
+                        다른 사람이 연 모임과 함께한 지난 모임은 그대로 남습니다. 이미 차단한 사람이면 그대로 성공하고, 상대에게 알리지 않습니다. 상대가 신청하거나 참여했던 내 모임은 상대에게 거절된 모임과 똑같이 보입니다.
                         """)
                 .requestHeaders(REQUEST_HEADERS)
                 .requestFields(BLOCK_REQUEST_FIELDS)

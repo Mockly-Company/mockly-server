@@ -46,7 +46,9 @@ public class MeetupParticipationService {
                     ? new BusinessException(ApiStatusCode.VALIDATION_ERROR, "본인이 개설한 모임에는 참여 신청할 수 없습니다.")
                     : new BusinessException(ApiStatusCode.DUPLICATE_RESOURCE, "이미 참여 신청했거나 참여 중인 모임입니다.");
         }
-        if (myRecord != null && myRecord.getStatus() == MeetupParticipationStatus.REJECTED) {
+        // 차단한 사이라고 답하면 차단당한 것이 드러나므로 거절된 사람과 똑같이 답한다.
+        if (myRecord != null && (myRecord.getStatus() == MeetupParticipationStatus.REJECTED
+                || accessService.isBlockedWithHost(access))) {
             throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "거절된 모임에는 다시 신청할 수 없습니다.");
         }
         Instant now = Instant.now();
@@ -167,7 +169,7 @@ public class MeetupParticipationService {
     }
 
     private void requireChangeable(LocalInterviewMeetup meetup, Instant now) {
-        if (meetup.isCancelled()) {
+        if (meetup.isCalledOff()) {
             throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "취소된 모임입니다.");
         }
         if (meetup.hasStarted(now)) {

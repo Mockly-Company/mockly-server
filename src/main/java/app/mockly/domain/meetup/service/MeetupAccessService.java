@@ -14,11 +14,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 모임을 찾아 보는 사람과의 관계를 구한다. 볼 수 없는 모임은 없는 모임과 똑같이 404로 답한다. */
+/**
+ * 모임을 찾아 보는 사람과의 관계를 구한다. 볼 수 없는 모임은 없는 모임과 똑같이 404로 답한다.
+ * 신청하거나 참여한 모임은 방장과 차단한 사이가 되거나 운영자가 숨겨도 열린다. 닫으면 방장이 먼저 차단해 신고를 피할 수 있고, 차단당한 것도 드러난다.
+ */
 @Service
 @RequiredArgsConstructor
 public class MeetupAccessService {
@@ -53,19 +55,23 @@ public class MeetupAccessService {
     }
 
     private MeetupAccess resolve(UUID viewerId, Optional<LocalInterviewMeetup> found) {
-        LocalInterviewMeetup meetup = found
-                .filter(existing -> !existing.isHidden())
-                .orElseThrow(this::meetupNotFound);
+        LocalInterviewMeetup meetup = found.orElseThrow(this::meetupNotFound);
         LocalInterviewMeetupParticipant myRecord = participantRepository
                 .findByMeetupIdAndUserId(meetup.getId(), viewerId)
                 .orElse(null);
-        MeetupRelation relation = accessPolicy.relationOf(meetup, viewerId, myRecord);
+        MeetupAccess access = new MeetupAccess(
+                meetup, viewerId, accessPolicy.relationOf(meetup, viewerId, myRecord), myRecord);
 
-        if (accessPolicy.isHiddenByBlock(meetup, relation, Instant.now())
-                && blockRepository.existsBetween(viewerId, meetup.getHost().getId())) {
+        if (myRecord == null && (meetup.isHidden() || isBlockedWithHost(access))) {
             throw meetupNotFound();
         }
-        return new MeetupAccess(meetup, viewerId, relation, myRecord);
+        return access;
+    }
+
+    /** 방장과 둘 중 누구라도 상대를 차단했는지 */
+    @Transactional(readOnly = true)
+    public boolean isBlockedWithHost(MeetupAccess access) {
+        return blockRepository.existsBetween(access.viewerId(), access.meetup().getHost().getId());
     }
 
     /** 신고하거나 차단할 사람을 찾는다. 그럴 수 없는 사람은 없는 사람과 똑같이 404로 답한다. */

@@ -7,6 +7,8 @@ import app.mockly.domain.meetup.dto.request.UpdateMeetupParticipantStatusRequest
 import app.mockly.domain.meetup.entity.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 
 import java.time.Instant;
@@ -119,6 +121,20 @@ class LocalInterviewMeetupControllerTest extends MeetupApiTestSupport {
                         .param("radiusMeters", "3000")
                         .param("page", "1")
                         .param("size", "51"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+    }
+
+    @ParameterizedTest(name = "page={0}, size={1}")
+    @CsvSource({"0, 20", "1, 0", "1, 51", "2147483647, 50"})
+    @DisplayName("GET /api/local-interview-meetups - 실패: 범위를 벗어난 페이지는 500이 아니라 400")
+    void searchMeetups_invalidPage(String page, String size) throws Exception {
+        mockMvc.perform(get("/api/local-interview-meetups")
+                        .header("Authorization", applicantToken)
+                        .param("latitude", "37.5626")
+                        .param("longitude", "126.9247")
+                        .param("page", page)
+                        .param("size", size))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
     }

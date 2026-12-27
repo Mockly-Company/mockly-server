@@ -13,20 +13,23 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.UUID;
 
+/** 정지됐거나 탈퇴한 계정을 막는다. 토큰은 정지하거나 탈퇴한 뒤에도 만료될 때까지 남아 있다. */
 @Component
 @RequiredArgsConstructor
-public class LocalInterviewSuspensionInterceptor implements HandlerInterceptor {
+public class LocalInterviewAccountInterceptor implements HandlerInterceptor {
 
     private final UserRepository userRepository;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null
-                && authentication.getPrincipal() instanceof UUID userId
-                && userRepository.existsByIdAndLocalInterviewSuspendedAtIsNotNull(userId)) {
-            throw new BusinessException(ApiStatusCode.LOCAL_INTERVIEW_SUSPENDED);
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof UUID userId)
+                || userRepository.existsByIdAndDeletedAtIsNullAndLocalInterviewSuspendedAtIsNull(userId)) {
+            return true;
         }
-        return true;
+        throw new BusinessException(userRepository.existsByIdAndLocalInterviewSuspendedAtIsNotNull(userId)
+                ? ApiStatusCode.LOCAL_INTERVIEW_SUSPENDED
+                : ApiStatusCode.USER_NOT_FOUND);
     }
 }

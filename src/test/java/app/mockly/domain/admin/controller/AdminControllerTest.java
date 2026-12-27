@@ -21,11 +21,15 @@ import app.mockly.global.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 
 import static com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document;
@@ -167,7 +171,7 @@ class AdminControllerTest extends MeetupApiTestSupport {
     }
 
     @Test
-    @DisplayName("모임 숨기기: 방장까지 모두에게 사라지고 내 모임에는 취소로 보이며, 되돌리면 다시 보인다")
+    @DisplayName("모임 숨기기: 모르는 사람에게는 사라지고, 방장과 신청하거나 참여한 사람에게는 취소된 모임으로 보이며, 되돌리면 다시 보인다")
     void updateMeetup_hideAndRestore() throws Exception {
         LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
         saveApproved(meetup, applicantUser);
@@ -181,13 +185,16 @@ class AdminControllerTest extends MeetupApiTestSupport {
 
         search(thirdToken).andExpect(jsonPath("$.data.meetups.length()").value(0));
         for (ResultActions hidden : new ResultActions[]{
-                detail(meetup, hostToken), detail(meetup, applicantToken),
-                join(meetup, thirdToken), cancel(meetup, hostToken)}) {
+                detail(meetup, thirdToken), join(meetup, thirdToken), report(meetup, thirdToken, null, "SCAM", null)}) {
             hidden.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("모임을 찾을 수 없습니다."));
         }
-        myMeetups(hostToken).andExpect(jsonPath("$.data.meetups[0].isCancelled").value(true));
-        myMeetups(applicantToken).andExpect(jsonPath("$.data.meetups[0].isCancelled").value(true));
+        for (String member : new String[]{hostToken, applicantToken}) {
+            detail(meetup, member)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.isCancelled").value(true));
+            myMeetups(member).andExpect(jsonPath("$.data.meetups[0].isCancelled").value(true));
+        }
 
         updateMeetup(meetup.getId(), "{\"hidden\": false}").andExpect(status().isOk());
 
@@ -198,6 +205,33 @@ class AdminControllerTest extends MeetupApiTestSupport {
                 .containsExactly(
                         tuple(AdminActionType.MEETUP_HIDDEN, "금전 요구"),
                         tuple(AdminActionType.MEETUP_RESTORED, null));
+    }
+
+    @Test
+    @DisplayName("숨긴 모임: 취소된 모임처럼 아무것도 바꿀 수 없지만, 신청하거나 참여한 사람은 신고할 수 있고 방장은 정말로 취소할 수 있다")
+    void hiddenMeetup_members() throws Exception {
+        LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
+        saveApproved(meetup, applicantUser);
+        savePending(meetup, thirdUser);
+        leave(meetup, thirdToken).andExpect(status().isOk());
+        LocalInterviewMeetupParticipant pending = savePending(meetup, saveUser("pending", "대기중", "DESIGNER", null, 1));
+
+        updateMeetup(meetup.getId(), "{\"hidden\": true}").andExpect(status().isOk());
+
+        for (ResultActions refused : new ResultActions[]{
+                review(meetup, pending.getId(), "APPROVED"), review(meetup, pending.getId(), "REJECTED"),
+                leave(meetup, applicantToken), join(meetup, thirdToken)}) {
+            refused.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("취소된 모임입니다."));
+        }
+        report(meetup, applicantToken, recordOf(meetup, hostUser).getId(), "SCAM", null).andExpect(status().isOk());
+        report(meetup, thirdToken, null, "SCAM", null).andExpect(status().isOk());
+        report(meetup, hostToken, pending.getId(), "HARASSMENT", null).andExpect(status().isOk());
+        assertThat(reportRepository.count()).isEqualTo(3);
+
+        cancel(meetup, hostToken).andExpect(status().isOk());
+        updateMeetup(meetup.getId(), "{\"hidden\": false}").andExpect(status().isOk());
+        detail(meetup, applicantToken).andExpect(jsonPath("$.data.isCancelled").value(true));
     }
 
     @Test
@@ -270,6 +304,18 @@ class AdminControllerTest extends MeetupApiTestSupport {
                 .extractingByKey("suspended_at").isNotNull();
     }
 
+    @ParameterizedTest(name = "page={0}, size={1}")
+    @CsvSource({"0, 20", "1, 0", "1, 101", "2147483647, 100"})
+    @DisplayName("신고 목록: 범위를 벗어난 페이지는 500이 아니라 400")
+    void getReports_invalidPage(String page, String size) throws Exception {
+        mockMvc.perform(get("/api/admin/reports")
+                        .header("Authorization", adminToken)
+                        .param("page", page)
+                        .param("size", size))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+    }
+
     @Test
     @DisplayName("없는 신고·모임·사용자는 404, 필수 값이 빠지면 400")
     void update_invalid() throws Exception {
@@ -289,8 +335,12 @@ class AdminControllerTest extends MeetupApiTestSupport {
         assertThat(actionRepository.count()).isZero();
     }
 
+    /** 신고한 시각을 1초씩 띄운다. 시계가 1ms 단위인 컴퓨터에서는 잇달아 저장한 신고의 시각이 같아져 순서가 섞인다. */
     private MeetupReport saveReport(MeetupReport report) {
-        return reportRepository.saveAndFlush(report);
+        MeetupReport saved = reportRepository.saveAndFlush(report);
+        jdbcTemplate.update("UPDATE meetup_report SET created_at = ? WHERE id = ?",
+                Timestamp.from(Instant.now().plusSeconds(reportRepository.count())), saved.getId());
+        return saved;
     }
 
     private ResultActions getReports(String token, String reportStatus) throws Exception {

@@ -38,7 +38,7 @@
 
 반경(`latitude`, `longitude`, `radiusMeters`)과 영역(`swLat`, `swLng`, `neLat`, `neLng`)은 둘 중 하나만 보냅니다. 함께 보내거나 둘 다 빼면 400입니다. `radiusMeters`는 기본 3000, 최대 50000이고 `size`는 기본 20, 최대 50입니다.
 
-다음 모임은 나오지 않습니다: 시작한 모임, 취소된 모임, 운영자가 숨긴 모임, 나와 방장 중 한쪽이라도 상대를 차단한 모임.
+다음 모임은 나오지 않습니다: 시작한 모임, 취소된 모임, 운영자가 숨긴 모임, 나와 방장 중 한쪽이라도 상대를 차단한 모임. 나를 차단한 방장의 모임이라도 내가 신청한 적이 있으면 거절된 모임처럼 계속 나옵니다.
 
 ### 2.2 모임 상세: `GET /api/local-interview-meetups/{meetupId}`
 
@@ -50,9 +50,12 @@
 | `participantSummaries[].nickname`        | 있음      | 방장과 확정된 사람이 아니면 `null`                            |
 | `participantSummaries[].participantId`   | 선택      | UUID. 나 자신과 신고할 수 없는 사람은 `null`                  |
 | `jobRole`, `participantSummaries[].jobRole` | 항상 있음 | 개발자가 아니면 `null`                                        |
-| `isCancelled`                            | 없음      | 방장이 취소한 모임이면 `true`                                 |
+| `isCancelled`                            | 없음      | 방장이 취소했거나 운영자가 숨긴 모임이면 `true`               |
 
-숨긴 모임과 차단한 사이의 모임은 없는 모임과 똑같이 `404 RESOURCE_NOT_FOUND`입니다. 다만 함께한 지난 모임은 나중에라도 신고할 수 있도록 차단한 뒤에도 보입니다.
+숨긴 모임과 차단한 사이의 모임은 없는 모임과 똑같이 `404 RESOURCE_NOT_FOUND`입니다. 다만 **한 번이라도 신청하거나 참여한 모임은 언제나 열립니다.** 닫으면 방장이 먼저 차단해 신고를 피할 수 있고, 차단당한 것도 드러납니다.
+
+- 숨긴 모임은 취소된 모임(`isCancelled: true`)으로 보입니다.
+- 나를 차단한 방장의 모임은 방장이 거절한 모임과 응답이 완전히 같습니다. 목록, 상세, 내 모임, 신청 응답이 모두 같으므로 앱에서 구별하려 하지 않습니다. 내가 먼저 취소했던 모임이면 상태는 `CANCELLED`로 남고, 다시 신청할 때 거절된 모임과 같은 답을 받습니다.
 
 `latitude`, `longitude`를 함께 보내면 `distanceMeters`를 계산하고 위치 이용 사실을 기록합니다.
 
@@ -70,7 +73,8 @@
 ### 2.5 내 모임: `GET /api/local-interview-meetups/me`
 
 - `placeName`은 내가 방장이거나 확정된 모임에만 있습니다.
-- `isCancelled`는 방장이 취소했거나 운영자가 숨긴 모임이면 `true`입니다. **숨긴 모임의 상세는 404**이므로 눌렀을 때의 안내가 필요합니다.
+- `isCancelled`는 방장이 취소했거나 운영자가 숨긴 모임이면 `true`입니다.
+- 여기 나오는 모임은 모두 상세가 열립니다.
 - 내가 차단한 방장의 모임은 빠집니다. 나를 차단한 방장의 모임은 `REJECTED`로 남습니다.
 
 ### 2.6 신청과 심사
@@ -87,6 +91,8 @@
 ### 2.7 신고: `POST /api/local-interview-meetups/{meetupId}/reports`
 
 모의 응답과 같습니다. `participantId`가 없으면 모임을 신고합니다. `reason`이 `OTHER`면 `detail`(최대 500자)이 필요합니다. 내가 만든 모임과 나 자신은 신고할 수 없습니다.
+
+신청하거나 참여한 모임은 방장이 나를 차단하거나, 모임을 취소하거나, 운영자가 숨긴 뒤에도 신고할 수 있습니다. 내가 방장을 먼저 차단했어도 됩니다.
 
 ### 2.8 차단: `/api/users/me/blocks`
 
@@ -105,7 +111,9 @@
 | `PROFILE_REQUIRED`          | 400  | 직군, 직무(개발자만), 연차 가운데 빈 것이 있음                           |
 | `LOCAL_INTERVIEW_SUSPENDED` | 403  | 동네면접 이용이 정지됨. `/api/local-interview-meetups/**` 전체에 해당    |
 
-모든 API에서 형식이 틀린 요청 본문, UUID, 선택값은 이제 500이 아니라 `400 VALIDATION_ERROR`입니다.
+모든 API에서 형식이 틀린 요청 본문, UUID, 선택값은 이제 500이 아니라 `400 VALIDATION_ERROR`입니다. 있을 수 없는 좌표와 범위를 벗어난 `page`도 같습니다.
+
+탈퇴한 계정의 토큰이 다른 기기에 남아 있으면 `/api/local-interview-meetups/**` 전체가 `404 USER_NOT_FOUND`입니다.
 
 ### 2.10 운영자 API: `/api/admin/**`
 
@@ -123,7 +131,7 @@
 - **승인·거절**: `userId` 대신 `participantId`를 보냅니다.
 - **모임 취소**: 방장 화면의 취소 버튼과 `취소됨` 표시
 - **`centerType`**: 지역을 골라 찾을 때 `REGION`을 보냅니다.
-- **오류 안내**: `PROFILE_REQUIRED`, `LOCAL_INTERVIEW_SUSPENDED`, 숨긴 모임의 404
+- **오류 안내**: `PROFILE_REQUIRED`, `LOCAL_INTERVIEW_SUSPENDED`, 목록에서 본 모임이 그사이 보이지 않게 됐을 때의 404
 
 ### 후속 API 대기
 

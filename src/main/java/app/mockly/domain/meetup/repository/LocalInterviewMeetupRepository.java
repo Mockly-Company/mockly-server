@@ -27,6 +27,7 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
             )
             """;
 
+    // 나를 차단한 방장의 모임도 내가 신청한 적이 있으면 남긴다. 그것만 사라지면 거절이 아니라 차단이라는 것이 드러난다.
     String BASE_BOUNDING_BOX_WHERE = """
             WHERE m.startsAt > :now
               AND m.cancelledAt IS NULL
@@ -41,7 +42,12 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
                   SELECT 1
                   FROM UserBlock b
                   WHERE (b.blocker.id = :viewerId AND b.blocked.id = m.host.id)
-                     OR (b.blocker.id = m.host.id AND b.blocked.id = :viewerId)
+                     OR (b.blocker.id = m.host.id AND b.blocked.id = :viewerId
+                         AND NOT EXISTS (
+                             SELECT 1
+                             FROM LocalInterviewMeetupParticipant p
+                             WHERE p.meetup.id = m.id AND p.user.id = :viewerId
+                         ))
               )
             """;
 

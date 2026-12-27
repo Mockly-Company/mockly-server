@@ -142,17 +142,21 @@ class MeetupCancellationTest extends MeetupApiTestSupport {
     }
 
     @Test
-    @DisplayName("탈퇴한 계정의 토큰이 남아 있어도 모임을 만들거나 신청할 수 없다 (404 USER_NOT_FOUND)")
-    void withdrawnUser_cannotCreateOrJoin() throws Exception {
+    @DisplayName("탈퇴한 계정의 토큰이 다른 기기에 남아 있어도 동네면접을 쓸 수 없다 (404 USER_NOT_FOUND)")
+    void withdrawnUser_isRefused() throws Exception {
         LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
+        LocalInterviewMeetup past = saveMeetup(
+                hostUser, "지난 모임", LATITUDE, LONGITUDE, Instant.now().minus(1, ChronoUnit.DAYS), 4);
+        saveApproved(past, applicantUser);
         withdraw(applicantUser, applicantToken).andExpect(status().isOk());
 
-        create(createRequest(), applicantToken)
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("USER_NOT_FOUND"));
-        join(meetup, applicantToken)
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("USER_NOT_FOUND"));
+        for (ResultActions refused : new ResultActions[]{
+                create(createRequest(), applicantToken), join(meetup, applicantToken),
+                search(applicantToken), myMeetups(applicantToken), detail(past, applicantToken),
+                report(past, applicantToken, null, "SPAM", null)}) {
+            refused.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error").value("USER_NOT_FOUND"));
+        }
     }
 
     private LocalInterviewMeetup saveStartedMeetup() {
