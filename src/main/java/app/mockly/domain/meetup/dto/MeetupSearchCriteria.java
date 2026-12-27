@@ -6,6 +6,7 @@ public record MeetupSearchCriteria(
         Double latitude,
         Double longitude,
         Integer radiusMeters,
+        MeetupSearchCenterType centerType,
         Double swLat,
         Double swLng,
         Double neLat,

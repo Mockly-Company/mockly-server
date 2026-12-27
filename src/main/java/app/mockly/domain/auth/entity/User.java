@@ -6,13 +6,16 @@ import app.mockly.global.common.BaseEntity;
 import com.fasterxml.uuid.Generators;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+/** 관리자 권한이나 이용 정지가 바뀌는 순간 다른 요청이 옛 값으로 덮어쓰지 않게, 바뀐 컬럼만 저장한다. */
 @Entity
+@DynamicUpdate
 @Table(name = "users", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"provider", "provider_id"})
 })
@@ -56,6 +59,14 @@ public class User extends BaseEntity {
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role = UserRole.USER;
+
+    @Column(name = "local_interview_suspended_at")
+    private Instant localInterviewSuspendedAt;
 
     @Builder.Default
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -102,6 +113,18 @@ public class User extends BaseEntity {
         return this.deletedAt != null;
     }
 
+    public boolean isLocalInterviewSuspended() {
+        return this.localInterviewSuspendedAt != null;
+    }
+
+    public void suspendLocalInterview(Instant suspendedAt) {
+        this.localInterviewSuspendedAt = suspendedAt;
+    }
+
+    public void unsuspendLocalInterview() {
+        this.localInterviewSuspendedAt = null;
+    }
+
     public void agreeToTerms(Instant agreedAt) {
         this.termsAgreedAt = agreedAt;
     }
@@ -120,6 +143,7 @@ public class User extends BaseEntity {
         this.jobCategory = null;
         this.jobRole = null;
         this.experienceYears = null;
+        this.role = UserRole.USER;
         this.deletedAt = withdrawnAt;
     }
 

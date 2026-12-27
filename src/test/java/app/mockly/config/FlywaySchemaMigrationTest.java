@@ -1,10 +1,15 @@
 package app.mockly.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -60,7 +65,6 @@ class FlywaySchemaMigrationTest {
             assertThat(columnExists(metaData, "local_interview_meetup", "recruit_deadline")).isTrue();
             assertThat(columnExists(metaData, "local_interview_meetup", "current_participants")).isTrue();
             assertThat(columnExists(metaData, "local_interview_meetup", "max_participants")).isTrue();
-            assertThat(indexExists(metaData, "local_interview_meetup", "idx_meetup_lat_lng")).isTrue();
             assertThat(indexExists(metaData, "local_interview_meetup", "idx_meetup_starts_at")).isTrue();
 
             assertThat(tableExists(metaData, "local_interview_meetup_participant")).isTrue();
@@ -161,6 +165,103 @@ class FlywaySchemaMigrationTest {
         }
     }
 
+    @Test
+    void v6_prepares_meetup_tables_for_access_rules() throws Exception {
+        String jdbcUrl = "jdbc:h2:mem:flyway-meetup-access;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Flyway.configure()
+                .dataSource(jdbcUrl, "sa", "")
+                .locations("classpath:db/migration")
+                .outOfOrder(true)
+                .load()
+                .migrate();
+
+        try (var connection = DriverManager.getConnection(jdbcUrl, "sa", "")) {
+            DatabaseMetaData metaData = connection.getMetaData();
+
+            assertThat(columnNullable(metaData, "local_interview_meetup", "job_role")).isTrue();
+            assertThat(columnNullable(metaData, "local_interview_meetup_participant", "job_role")).isTrue();
+            assertThat(columnType(metaData, "local_interview_meetup_participant", "id")).isEqualTo("UUID");
+            assertThat(columnNullable(metaData, "local_interview_meetup", "cancelled_at")).isTrue();
+            assertThat(columnNullable(metaData, "local_interview_meetup", "approximate_latitude")).isFalse();
+            assertThat(columnNullable(metaData, "local_interview_meetup", "approximate_longitude")).isFalse();
+            assertThat(indexExists(metaData, "local_interview_meetup", "idx_meetup_approximate_lat_lng")).isTrue();
+            assertThat(indexExists(metaData, "local_interview_meetup", "idx_meetup_host")).isTrue();
+            assertThat(indexExists(metaData, "local_interview_meetup_participant", "idx_meetup_participant_meetup_status")).isTrue();
+        }
+    }
+
+    @Test
+    void v7_creates_report_and_block_tables() throws Exception {
+        String jdbcUrl = "jdbc:h2:mem:flyway-meetup-safety;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Flyway.configure()
+                .dataSource(jdbcUrl, "sa", "")
+                .locations("classpath:db/migration")
+                .outOfOrder(true)
+                .load()
+                .migrate();
+
+        try (var connection = DriverManager.getConnection(jdbcUrl, "sa", "")) {
+            DatabaseMetaData metaData = connection.getMetaData();
+
+            assertThat(columnNullable(metaData, "meetup_report", "reported_user_id")).isTrue();
+            assertThat(columnNullable(metaData, "meetup_report", "reporter_id")).isFalse();
+            assertThat(indexExists(metaData, "meetup_report", "idx_meetup_report_status")).isTrue();
+            assertThat(indexExists(metaData, "user_block", "idx_user_block_blocked")).isTrue();
+        }
+    }
+
+    @Test
+    void v8_adds_account_role_and_moderation_columns() throws Exception {
+        String jdbcUrl = "jdbc:h2:mem:flyway-admin;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Flyway.configure()
+                .dataSource(jdbcUrl, "sa", "")
+                .locations("classpath:db/migration")
+                .outOfOrder(true)
+                .load()
+                .migrate();
+
+        try (var connection = DriverManager.getConnection(jdbcUrl, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO users (id, provider, provider_id, email, name, created_at, updated_at)
+                    VALUES ('00000000-0000-0000-0000-000000000008', 'GOOGLE', 'google-8', 'user8@mockly.app', '사용자',
+                            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    """);
+            try (ResultSet user = statement.executeQuery("SELECT role, local_interview_suspended_at FROM users")) {
+                assertThat(user.next()).isTrue();
+                assertThat(user.getString("role")).isEqualTo("USER");
+                assertThat(user.getTimestamp("local_interview_suspended_at")).isNull();
+            }
+            assertThatThrownBy(() -> statement.executeUpdate("UPDATE users SET role = 'admin'"))
+                    .isInstanceOf(SQLException.class);
+
+            DatabaseMetaData metaData = connection.getMetaData();
+            assertThat(columnNullable(metaData, "local_interview_meetup", "hidden_at")).isTrue();
+            assertThat(tableExists(metaData, "admin_action")).isTrue();
+        }
+    }
+
+    @Test
+    void v9_creates_location_usage_record_without_coordinates() throws Exception {
+        String jdbcUrl = "jdbc:h2:mem:flyway-location-usage;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Flyway.configure()
+                .dataSource(jdbcUrl, "sa", "")
+                .locations("classpath:db/migration")
+                .outOfOrder(true)
+                .load()
+                .migrate();
+
+        try (var connection = DriverManager.getConnection(jdbcUrl, "sa", "");
+             ResultSet columns = connection.getMetaData().getColumns(null, null, "location_usage_record", null)) {
+            List<String> names = new ArrayList<>();
+            while (columns.next()) {
+                names.add(columns.getString("COLUMN_NAME"));
+            }
+            assertThat(names).containsExactlyInAnyOrder(
+                    "id", "user_id", "acquisition_route", "purpose", "recipient", "created_at", "updated_at");
+        }
+    }
+
     private boolean tableExists(DatabaseMetaData metaData, String tableName) throws Exception {
         try (ResultSet tables = metaData.getTables(null, null, tableName, new String[]{"TABLE"})) {
             return tables.next();
@@ -181,6 +282,13 @@ class FlywaySchemaMigrationTest {
                 }
             }
             return false;
+        }
+    }
+
+    private boolean columnNullable(DatabaseMetaData metaData, String tableName, String columnName) throws Exception {
+        try (ResultSet columns = metaData.getColumns(null, null, tableName, columnName)) {
+            assertThat(columns.next()).isTrue();
+            return columns.getInt("NULLABLE") == DatabaseMetaData.columnNullable;
         }
     }
 

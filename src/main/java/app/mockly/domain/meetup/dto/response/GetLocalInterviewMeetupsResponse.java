@@ -20,7 +20,6 @@ public record GetLocalInterviewMeetupsResponse(
             Integer distanceMeters,
             int currentParticipants,
             int maxParticipants,
-            String placeName,
             String addressLabel,
             double latitude,
             double longitude
@@ -37,10 +36,9 @@ public record GetLocalInterviewMeetupsResponse(
                     distanceMeters,
                     meetup.getCurrentParticipants(),
                     meetup.getMaxParticipants(),
-                    meetup.getPlaceName(),
                     meetup.getAddressLabel(),
-                    meetup.getLatitude(),
-                    meetup.getLongitude()
+                    meetup.getApproximateLatitude(),
+                    meetup.getApproximateLongitude()
             );
         }
     }

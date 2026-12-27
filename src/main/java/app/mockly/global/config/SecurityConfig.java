@@ -1,5 +1,7 @@
 package app.mockly.global.config;
 
+import app.mockly.global.security.AdminAuthorizationManager;
+import app.mockly.global.security.CustomAccessDeniedHandler;
 import app.mockly.global.security.CustomAuthenticationEntryPoint;
 import app.mockly.global.security.JwtAuthenticationFilter;
 import jakarta.servlet.DispatcherType;
@@ -22,6 +24,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
+    private final CustomAccessDeniedHandler customAccessDeniedHandler;
+    private final AdminAuthorizationManager adminAuthorizationManager;
 
     @Bean
     @Order(1)
@@ -61,9 +65,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/api/subscription-products").permitAll()
+                        .requestMatchers("/api/admin/**").access(adminAuthorizationManager)
                         .anyRequest().authenticated())
                 .exceptionHandling(exception -> exception
-                        .authenticationEntryPoint(customAuthenticationEntryPoint))
+                        .authenticationEntryPoint(customAuthenticationEntryPoint)
+                        .accessDeniedHandler(customAccessDeniedHandler))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

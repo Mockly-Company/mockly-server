@@ -10,7 +10,7 @@ public record GetMeetupApplicantsResponse(
         List<MeetupApplicantItem> participants
 ) {
     public record MeetupApplicantItem(
-            String userId,
+            String participantId,
             String nickname,
             @JsonProperty("isHost") boolean isHost,
             MeetupJobCategory jobCategory,
@@ -23,7 +23,7 @@ public record GetMeetupApplicantsResponse(
     ) {
         public static MeetupApplicantItem from(LocalInterviewMeetupParticipant participant) {
             return new MeetupApplicantItem(
-                    participant.getUser().getId().toString(),
+                    participant.isHost() ? null : participant.getId().toString(),
                     participant.getUser().getName(),
                     participant.isHost(),
                     participant.getJobCategory(),

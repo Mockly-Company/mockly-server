@@ -6,6 +6,8 @@ import app.mockly.domain.auth.entity.User;
 import app.mockly.domain.auth.repository.RefreshTokenRepository;
 import app.mockly.domain.auth.repository.SessionRepository;
 import app.mockly.domain.auth.repository.UserRepository;
+import app.mockly.domain.meetup.repository.UserBlockRepository;
+import app.mockly.domain.meetup.service.MeetupParticipationService;
 import app.mockly.domain.payment.entity.OutboxEvent;
 import app.mockly.domain.payment.entity.PaymentMethod;
 import app.mockly.domain.payment.repository.OutboxEventRepository;
@@ -33,6 +35,8 @@ public class UserAccountStateService {
     private final SubscriptionRepository subscriptionRepository;
     private final PaymentMethodRepository paymentMethodRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final MeetupParticipationService meetupParticipationService;
+    private final UserBlockRepository userBlockRepository;
 
     public record WithdrawalPreparation(
             Long subscriptionId,
@@ -101,6 +105,9 @@ public class UserAccountStateService {
             sessionRepository.deleteAll(sessions);
         }
 
-        user.withdraw(Instant.now());
+        Instant now = Instant.now();
+        meetupParticipationService.leaveUpcomingMeetups(targetUserId, now);
+        userBlockRepository.deleteAllByUserId(targetUserId);
+        user.withdraw(now);
     }
 }

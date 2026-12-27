@@ -1,6 +1,8 @@
 package app.mockly.domain.meetup.dto.response;
 
+import app.mockly.domain.meetup.dto.MeetupPlace;
 import app.mockly.domain.meetup.entity.*;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,10 +28,17 @@ public record GetMyLocalInterviewMeetupsResponse(
             MeetupMemberRole role,
             MeetupParticipationStatus myParticipationStatus,
             int pendingApplicantCount,
-            Instant endsAt
+            Instant endsAt,
+            @JsonProperty("isCancelled") boolean isCancelled
     ) {
-        public static MyMeetupItem from(LocalInterviewMeetupParticipant participant, int pendingApplicantCount) {
+        public static MyMeetupItem of(
+                LocalInterviewMeetupParticipant participant,
+                MeetupPlace place,
+                int pendingApplicantCount
+        ) {
             LocalInterviewMeetup meetup = participant.getMeetup();
+            // 숨긴 모임이 목록에서 말없이 사라지면 약속 장소로 갈 수 있어 취소로 알린다.
+            boolean isCancelled = meetup.isCancelled() || meetup.isHidden();
             return new MyMeetupItem(
                     meetup.getId().toString(),
                     meetup.getTitle(),
@@ -41,14 +50,15 @@ public record GetMyLocalInterviewMeetupsResponse(
                     null,
                     meetup.getCurrentParticipants(),
                     meetup.getMaxParticipants(),
-                    meetup.getPlaceName(),
+                    place.placeName(),
                     meetup.getAddressLabel(),
-                    meetup.getLatitude(),
-                    meetup.getLongitude(),
+                    place.latitude(),
+                    place.longitude(),
                     participant.isHost() ? MeetupMemberRole.HOST : MeetupMemberRole.PARTICIPANT,
                     participant.getStatus(),
-                    pendingApplicantCount,
-                    meetup.getEndsAt()
+                    isCancelled ? 0 : pendingApplicantCount,
+                    meetup.getEndsAt(),
+                    isCancelled
             );
         }
     }

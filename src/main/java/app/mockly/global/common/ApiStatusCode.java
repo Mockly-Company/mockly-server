@@ -15,6 +15,7 @@ public enum ApiStatusCode {
     VALIDATION_ERROR(400, "VALIDATION_ERROR", "입력값 검증에 실패했습니다"),
     INVALID_CLIENT_INFO(400, "INVALID_CLIENT_INFO", "클라이언트 정보가 유효하지 않습니다"),
     DUPLICATE_RESOURCE(400, "DUPLICATE_RESOURCE", "이미 존재하는 리소스입니다"),
+    PROFILE_REQUIRED(400, "PROFILE_REQUIRED", "닉네임, 직무, 경력 연차를 먼저 입력해야 합니다"),
 
     // 401: 인증 오류
     UNAUTHORIZED(401, "UNAUTHORIZED", "인증이 필요합니다"),
@@ -29,6 +30,7 @@ public enum ApiStatusCode {
 
     // 403: 권한 오류
     FORBIDDEN(403, "FORBIDDEN", "접근 권한이 없습니다"),
+    LOCAL_INTERVIEW_SUSPENDED(403, "LOCAL_INTERVIEW_SUSPENDED", "동네면접 이용이 정지된 계정입니다"),
 
     // 404: 리소스 찾을 수 없음
     USER_NOT_FOUND(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다"),

@@ -1,9 +1,12 @@
 package app.mockly.domain.meetup.service;
 
 import app.mockly.domain.meetup.dto.MeetupSearchCriteria;
+import app.mockly.domain.meetup.entity.MeetupSortType;
 import app.mockly.global.common.ApiStatusCode;
 import app.mockly.global.exception.BusinessException;
 import org.springframework.stereotype.Component;
+
+import java.util.random.RandomGenerator;
 
 @Component
 public class SpatialDistancePolicy {
@@ -12,6 +15,12 @@ public class SpatialDistancePolicy {
     public static final int MAX_RADIUS_METERS = 50_000;
     public static final int MAX_PAGE_SIZE = 50;
     private static final double EARTH_RADIUS_METERS = 6_371_000.0;
+    private static final double MIN_APPROXIMATION_METERS = 200;
+    private static final double MAX_APPROXIMATION_METERS = 400;
+    /** 지도에서 같은 장소를 다시 골라도 좌표가 조금씩 달라진다. */
+    private static final int SAME_PLACE_METERS = 50;
+    /** 같은 장소의 다른 좌표에서 재도 200~400m를 벗어나지 않게 양쪽에 두는 여유 */
+    private static final int APPROXIMATION_MARGIN_METERS = SAME_PLACE_METERS + 1;
     private static final double METERS_PER_DEGREE_LAT = 111_320.0;
 
     public record BoundingBox(
@@ -26,6 +35,39 @@ public class SpatialDistancePolicy {
             Double cosOriginLat,
             Double maxHaversineH
     ) {
+    }
+
+    public record Coordinates(double latitude, double longitude) {
+    }
+
+    /** 실제 위치에서 200~400m 떨어진 점을 고른다. 같은 장소의 다른 좌표에서도 이 점을 다시 쓸 수 있다. */
+    public Coordinates approximate(double latitude, double longitude, RandomGenerator random) {
+        double bearing = random.nextDouble(2 * Math.PI);
+        double meters = random.nextDouble(
+                MIN_APPROXIMATION_METERS + APPROXIMATION_MARGIN_METERS,
+                MAX_APPROXIMATION_METERS - APPROXIMATION_MARGIN_METERS
+        );
+        double angle = meters / EARTH_RADIUS_METERS;
+        double lat = Math.toRadians(latitude);
+        double sinTargetLat = Math.sin(lat) * Math.cos(angle) + Math.cos(lat) * Math.sin(angle) * Math.cos(bearing);
+        double targetLat = Math.asin(Math.clamp(sinTargetLat, -1.0, 1.0));
+        double lngDelta = Math.atan2(
+                Math.sin(bearing) * Math.sin(angle) * Math.cos(lat),
+                Math.cos(angle) - Math.sin(lat) * sinTargetLat
+        );
+        return new Coordinates(
+                Math.toDegrees(targetLat),
+                Math.IEEEremainder(longitude + Math.toDegrees(lngDelta), 360.0)
+        );
+    }
+
+    public boolean isApproximationOf(Coordinates approximate, double latitude, double longitude) {
+        int meters = calculateDistanceMeters(latitude, longitude, approximate.latitude(), approximate.longitude());
+        return meters >= MIN_APPROXIMATION_METERS && meters <= MAX_APPROXIMATION_METERS;
+    }
+
+    public boolean isSamePlace(double lat1, double lng1, double lat2, double lng2) {
+        return calculateDistanceMeters(lat1, lng1, lat2, lng2) <= SAME_PLACE_METERS;
     }
 
     public BoundingBox resolveAndValidate(MeetupSearchCriteria criteria) {
@@ -92,6 +134,9 @@ public class SpatialDistancePolicy {
 
         if (!hasFullBounds) {
             throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "영역 검색에는 swLat, swLng, neLat, neLng가 모두 필요합니다.");
+        }
+        if (criteria.sort() == MeetupSortType.DISTANCE) {
+            throw new BusinessException(ApiStatusCode.VALIDATION_ERROR, "영역 검색은 거리순(DISTANCE)으로 정렬할 수 없습니다.");
         }
         validateCoordinate(criteria.swLat(), criteria.swLng());
         validateCoordinate(criteria.neLat(), criteria.neLng());

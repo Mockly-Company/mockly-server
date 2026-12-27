@@ -18,6 +18,7 @@ public record GetLocalInterviewMeetupDetailResponse(
         Instant endsAt,
         int currentParticipants,
         int maxParticipants,
+        String addressLabel,
         String placeName,
         String fullAddress,
         Integer distanceMeters,
@@ -28,9 +29,11 @@ public record GetLocalInterviewMeetupDetailResponse(
         Instant createdAt,
         Instant recruitDeadline,
         MeetupParticipationStatus myParticipationStatus,
-        boolean amIHost
+        boolean amIHost,
+        @JsonProperty("isCancelled") boolean isCancelled
 ) {
     public record ParticipantSummary(
+            String participantId,
             String nickname,
             @JsonProperty("isHost") boolean isHost,
             MeetupJobCategory jobCategory,
@@ -38,9 +41,14 @@ public record GetLocalInterviewMeetupDetailResponse(
             int experienceYears,
             MeetupExperienceLevel experienceLevel
     ) {
-        public static ParticipantSummary from(LocalInterviewMeetupParticipant participant) {
+        public static ParticipantSummary of(
+                LocalInterviewMeetupParticipant participant,
+                boolean canTarget,
+                boolean canViewNickname
+        ) {
             return new ParticipantSummary(
-                    participant.getUser().getName(),
+                    canTarget ? participant.getId().toString() : null,
+                    canViewNickname ? participant.getUser().getName() : null,
                     participant.isHost(),
                     participant.getJobCategory(),
                     participant.getJobRole(),

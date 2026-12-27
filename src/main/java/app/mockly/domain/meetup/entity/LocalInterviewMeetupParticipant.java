@@ -2,16 +2,22 @@ package app.mockly.domain.meetup.entity;
 
 import app.mockly.domain.auth.entity.User;
 import app.mockly.global.common.BaseEntity;
+import com.fasterxml.uuid.Generators;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 
 @Entity
 @Table(
         name = "local_interview_meetup_participant",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_meetup_participant_user", columnNames = {"meetup_id", "user_id"})
+        },
+        indexes = {
+                @Index(name = "idx_meetup_participant_meetup_status", columnList = "meetup_id, status")
         }
 )
 @Getter
@@ -21,8 +27,8 @@ import java.time.Instant;
 public class LocalInterviewMeetupParticipant extends BaseEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @Column(columnDefinition = "UUID")
+    private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "meetup_id", nullable = false)
@@ -47,7 +53,7 @@ public class LocalInterviewMeetupParticipant extends BaseEntity {
     private MeetupJobCategory jobCategory;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "job_role", nullable = false, length = 30)
+    @Column(name = "job_role", length = 30)
     private MeetupJobRole jobRole;
 
     @Column(name = "experience_years", nullable = false)
@@ -63,12 +69,31 @@ public class LocalInterviewMeetupParticipant extends BaseEntity {
     @Column(name = "reviewed_at")
     private Instant reviewedAt;
 
-    public record ProfileSnapshot(
-            MeetupJobCategory jobCategory,
-            MeetupJobRole jobRole,
-            int experienceYears,
-            MeetupExperienceLevel experienceLevel
-    ) {
+    /** 모임을 만들거나 신청한 때의 프로필. 직무는 개발자에게만 있다. */
+    public record ProfileSnapshot(MeetupJobCategory jobCategory, MeetupJobRole jobRole, int experienceYears) {
+
+        public MeetupExperienceLevel experienceLevel() {
+            return MeetupExperienceLevel.fromExperienceYears(experienceYears);
+        }
+
+        /** 저장된 프로필이 비어 있거나 알 수 없는 값이면 empty. */
+        public static Optional<ProfileSnapshot> from(User user) {
+            Integer years = user.getExperienceYears();
+            if (years == null) {
+                return Optional.empty();
+            }
+            return MeetupJobCategory.from(user.getJobCategory())
+                    .flatMap(category -> category.hasJobRole()
+                            ? MeetupJobRole.from(user.getJobRole()).map(role -> new ProfileSnapshot(category, role, years))
+                            : Optional.of(new ProfileSnapshot(category, null, years)));
+        }
+    }
+
+    @PrePersist
+    public void generateId() {
+        if (this.id == null) {
+            this.id = Generators.timeBasedEpochGenerator().generate();
+        }
     }
 
     public static LocalInterviewMeetupParticipant createHost(
@@ -125,17 +150,28 @@ public class LocalInterviewMeetupParticipant extends BaseEntity {
     }
 
     public void approve(Instant now) {
-        this.status = MeetupParticipationStatus.APPROVED;
-        this.reviewedAt = now;
+        changeStatus(MeetupParticipationStatus.APPROVED, now);
+        this.meetup.incrementParticipants();
     }
 
     public void reject(Instant now) {
-        this.status = MeetupParticipationStatus.REJECTED;
-        this.reviewedAt = now;
+        releaseSeat();
+        changeStatus(MeetupParticipationStatus.REJECTED, now);
     }
 
     public void cancel(Instant now) {
-        this.status = MeetupParticipationStatus.CANCELLED;
+        releaseSeat();
+        changeStatus(MeetupParticipationStatus.CANCELLED, now);
+    }
+
+    private void releaseSeat() {
+        if (this.status == MeetupParticipationStatus.APPROVED) {
+            this.meetup.decrementParticipants();
+        }
+    }
+
+    private void changeStatus(MeetupParticipationStatus status, Instant now) {
+        this.status = status;
         this.reviewedAt = now;
     }
 }

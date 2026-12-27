@@ -13,8 +13,9 @@ import java.util.UUID;
 @Table(
         name = "local_interview_meetup",
         indexes = {
-                @Index(name = "idx_meetup_lat_lng", columnList = "latitude, longitude"),
-                @Index(name = "idx_meetup_starts_at", columnList = "starts_at")
+                @Index(name = "idx_meetup_approximate_lat_lng", columnList = "approximate_latitude, approximate_longitude"),
+                @Index(name = "idx_meetup_starts_at", columnList = "starts_at"),
+                @Index(name = "idx_meetup_host", columnList = "host_user_id, created_at")
         }
 )
 @Getter
@@ -42,7 +43,7 @@ public class LocalInterviewMeetup extends BaseEntity {
     private MeetupJobCategory jobCategory;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "job_role", nullable = false, length = 30)
+    @Column(name = "job_role", length = 30)
     private MeetupJobRole jobRole;
 
     @Enumerated(EnumType.STRING)
@@ -76,6 +77,13 @@ public class LocalInterviewMeetup extends BaseEntity {
     @Column(nullable = false)
     private double longitude;
 
+    /** 정확한 장소를 볼 수 없는 사람에게 보내는 점. 만들 때 한 번 정하고 바꾸지 않는다. */
+    @Column(name = "approximate_latitude", nullable = false)
+    private double approximateLatitude;
+
+    @Column(name = "approximate_longitude", nullable = false)
+    private double approximateLongitude;
+
     @Column(name = "starts_at", nullable = false)
     private Instant startsAt;
 
@@ -90,6 +98,13 @@ public class LocalInterviewMeetup extends BaseEntity {
 
     @Column(name = "max_participants", nullable = false)
     private int maxParticipants;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    /** 관리자가 숨긴 시각. 숨기지 않았으면 null */
+    @Column(name = "hidden_at")
+    private Instant hiddenAt;
 
     @PrePersist
     public void generateId() {
@@ -106,18 +121,41 @@ public class LocalInterviewMeetup extends BaseEntity {
         return userId != null && this.host.getId().equals(userId);
     }
 
-    public boolean isRecruitmentClosed(Instant now) {
-        return !now.isBefore(this.recruitDeadline) || !now.isBefore(this.startsAt);
+    public boolean isCancelled() {
+        return this.cancelledAt != null;
     }
 
-    public void incrementParticipants() {
+    public void cancel(Instant now) {
+        this.cancelledAt = now;
+    }
+
+    public boolean isHidden() {
+        return this.hiddenAt != null;
+    }
+
+    public void hide(Instant now) {
+        this.hiddenAt = now;
+    }
+
+    public void restore() {
+        this.hiddenAt = null;
+    }
+
+    public boolean hasStarted(Instant now) {
+        return !now.isBefore(this.startsAt);
+    }
+
+    public boolean isRecruitmentClosed(Instant now) {
+        return !now.isBefore(this.recruitDeadline) || hasStarted(now);
+    }
+
+    /** 확정된 인원이 바뀔 때 참여 기록이 부른다. */
+    void incrementParticipants() {
         this.currentParticipants += 1;
     }
 
-    public void decrementParticipants() {
-        if (this.currentParticipants > 1) {
-            this.currentParticipants -= 1;
-        }
+    void decrementParticipants() {
+        this.currentParticipants -= 1;
     }
 
     public String resolveConfirmedAddress() {

@@ -1,5 +1,6 @@
 package app.mockly.domain.meetup.repository;
 
+import app.mockly.domain.meetup.entity.LocalInterviewMeetup;
 import app.mockly.domain.meetup.entity.LocalInterviewMeetupParticipant;
 import app.mockly.domain.meetup.entity.MeetupParticipationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface LocalInterviewMeetupParticipantRepository extends JpaRepository<LocalInterviewMeetupParticipant, Long> {
+public interface LocalInterviewMeetupParticipantRepository extends JpaRepository<LocalInterviewMeetupParticipant, UUID> {
 
     @Query("""
             SELECT p
@@ -37,6 +38,21 @@ public interface LocalInterviewMeetupParticipantRepository extends JpaRepository
 
     Optional<LocalInterviewMeetupParticipant> findByMeetupIdAndUserId(UUID meetupId, UUID userId);
 
+    Optional<LocalInterviewMeetupParticipant> findByIdAndMeetupId(UUID id, UUID meetupId);
+
+    List<LocalInterviewMeetupParticipant> findAllByMeetupInAndUserIdIn(
+            Collection<LocalInterviewMeetup> meetups,
+            Collection<UUID> userIds
+    );
+
+    /** 엔티티를 불러오지 않고 누구의 어느 모임 기록인지만 확인한다. */
+    @Query("""
+            SELECT p.meetup.id AS meetupId, p.user.id AS userId
+            FROM LocalInterviewMeetupParticipant p
+            WHERE p.id = :participantId
+            """)
+    Optional<ParticipantReference> findReferenceById(@Param("participantId") UUID participantId);
+
     @Query("""
             SELECT p
             FROM LocalInterviewMeetupParticipant p
@@ -57,6 +73,12 @@ public interface LocalInterviewMeetupParticipantRepository extends JpaRepository
             @Param("meetupIds") Collection<UUID> meetupIds,
             @Param("status") MeetupParticipationStatus status
     );
+
+    interface ParticipantReference {
+        UUID getMeetupId();
+
+        UUID getUserId();
+    }
 
     interface MeetupPendingCountProjection {
         UUID getMeetupId();

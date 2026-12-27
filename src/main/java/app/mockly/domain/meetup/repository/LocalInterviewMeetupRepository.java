@@ -10,29 +10,39 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInterviewMeetup, UUID> {
 
+    // 검색은 누구에게나 어림한 위치로 한다. 실제 위치로 찾으면 여러 지점에서 검색해 장소를 알아낼 수 있다.
     String HAVERSINE_H_EXPR = """
             (
-              SIN((m.latitude - :originLat) * 0.008726646259971648)
-                * SIN((m.latitude - :originLat) * 0.008726646259971648)
-              + :cosOriginLat * COS(m.latitude * 0.017453292519943295)
-                * SIN((m.longitude - :originLng) * 0.008726646259971648)
-                * SIN((m.longitude - :originLng) * 0.008726646259971648)
+              SIN((m.approximateLatitude - :originLat) * 0.008726646259971648)
+                * SIN((m.approximateLatitude - :originLat) * 0.008726646259971648)
+              + :cosOriginLat * COS(m.approximateLatitude * 0.017453292519943295)
+                * SIN((m.approximateLongitude - :originLng) * 0.008726646259971648)
+                * SIN((m.approximateLongitude - :originLng) * 0.008726646259971648)
             )
             """;
 
     String BASE_BOUNDING_BOX_WHERE = """
             WHERE m.startsAt > :now
-              AND m.latitude BETWEEN :minLat AND :maxLat
-              AND m.longitude BETWEEN :minLng AND :maxLng
+              AND m.cancelledAt IS NULL
+              AND m.hiddenAt IS NULL
+              AND m.approximateLatitude BETWEEN :minLat AND :maxLat
+              AND m.approximateLongitude BETWEEN :minLng AND :maxLng
               AND (:jobCategory IS NULL OR m.jobCategory = :jobCategory)
               AND (:jobRole IS NULL OR m.jobRole = :jobRole)
               AND (:interviewType IS NULL OR m.interviewType = :interviewType)
               AND (:experienceLevel IS NULL OR m.experienceLevel = :experienceLevel)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM UserBlock b
+                  WHERE (b.blocker.id = :viewerId AND b.blocked.id = m.host.id)
+                     OR (b.blocker.id = m.host.id AND b.blocked.id = :viewerId)
+              )
             """;
 
     @Query("""
@@ -43,14 +53,58 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
             """)
     Optional<LocalInterviewMeetup> findByIdWithHost(@Param("meetupId") UUID meetupId);
 
+    /** 모임 행만 잠근다. 방장을 함께 읽으면 방장의 사용자 행까지 잠겨 교착될 수 있다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM LocalInterviewMeetup m WHERE m.id = :meetupId")
+    Optional<LocalInterviewMeetup> findByIdForUpdate(@Param("meetupId") UUID meetupId);
+
+    /** 아직 시작하지 않은 모임 가운데 이 사람이 열었거나, 신청했거나, 확정된 모임을 id 순서로 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m
             FROM LocalInterviewMeetup m
-            JOIN FETCH m.host
-            WHERE m.id = :meetupId
+            WHERE m.startsAt > :now
+              AND m.cancelledAt IS NULL
+              AND m.id IN (
+                  SELECT p.meetup.id
+                  FROM LocalInterviewMeetupParticipant p
+                  WHERE p.user.id = :userId
+                    AND p.status IN (
+                        app.mockly.domain.meetup.entity.MeetupParticipationStatus.PENDING,
+                        app.mockly.domain.meetup.entity.MeetupParticipationStatus.APPROVED
+                    )
+              )
+            ORDER BY m.id
             """)
-    Optional<LocalInterviewMeetup> findByIdForUpdate(@Param("meetupId") UUID meetupId);
+    List<LocalInterviewMeetup> findUpcomingByMemberForUpdate(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    /** 아직 시작하지 않은 모임 가운데 한 사람이 열고 다른 사람이 신청했거나 확정된 모임을 id 순서로 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT m
+            FROM LocalInterviewMeetup m
+            WHERE m.startsAt > :now
+              AND m.cancelledAt IS NULL
+              AND m.host.id IN (:userId, :otherId)
+              AND m.id IN (
+                  SELECT p.meetup.id
+                  FROM LocalInterviewMeetupParticipant p
+                  WHERE p.user.id IN (:userId, :otherId)
+                    AND p.host = FALSE
+                    AND p.status IN (
+                        app.mockly.domain.meetup.entity.MeetupParticipationStatus.PENDING,
+                        app.mockly.domain.meetup.entity.MeetupParticipationStatus.APPROVED
+                    )
+              )
+            ORDER BY m.id
+            """)
+    List<LocalInterviewMeetup> findUpcomingBetweenForUpdate(
+            @Param("userId") UUID userId,
+            @Param("otherId") UUID otherId,
+            @Param("now") Instant now
+    );
+
+    List<LocalInterviewMeetup> findTop50ByHost_IdOrderByCreatedAtDesc(UUID hostUserId);
 
     @Query(
             value = "SELECT m FROM LocalInterviewMeetup m "
@@ -59,6 +113,7 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
             countQuery = "SELECT COUNT(m) FROM LocalInterviewMeetup m " + BASE_BOUNDING_BOX_WHERE
     )
     Page<LocalInterviewMeetup> searchInBounds(
+            @Param("viewerId") UUID viewerId,
             @Param("now") Instant now,
             @Param("minLat") double minLat,
             @Param("maxLat") double maxLat,
@@ -81,6 +136,7 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
                     + " AND " + HAVERSINE_H_EXPR + " <= :maxHaversineH"
     )
     Page<LocalInterviewMeetup> searchInRadiusOrderByDistance(
+            @Param("viewerId") UUID viewerId,
             @Param("now") Instant now,
             @Param("minLat") double minLat,
             @Param("maxLat") double maxLat,
@@ -107,6 +163,7 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
                     + " AND " + HAVERSINE_H_EXPR + " <= :maxHaversineH"
     )
     Page<LocalInterviewMeetup> searchInRadiusOrderByStartsAt(
+            @Param("viewerId") UUID viewerId,
             @Param("now") Instant now,
             @Param("minLat") double minLat,
             @Param("maxLat") double maxLat,

@@ -3,10 +3,13 @@ package app.mockly.domain.meetup.controller;
 import app.mockly.domain.meetup.dto.MeetupSearchCriteria;
 import app.mockly.domain.meetup.dto.request.CreateLocalInterviewMeetupRequest;
 import app.mockly.domain.meetup.dto.request.CreateMeetupParticipantRequest;
+import app.mockly.domain.meetup.dto.request.CreateMeetupReportRequest;
 import app.mockly.domain.meetup.dto.request.UpdateMeetupParticipantStatusRequest;
 import app.mockly.domain.meetup.dto.response.*;
 import app.mockly.domain.meetup.entity.*;
 import app.mockly.domain.meetup.service.LocalInterviewMeetupService;
+import app.mockly.domain.meetup.service.MeetupParticipationService;
+import app.mockly.domain.meetup.service.MeetupReportService;
 import app.mockly.global.common.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,12 +26,16 @@ import java.util.UUID;
 public class LocalInterviewMeetupController {
 
     private final LocalInterviewMeetupService localInterviewMeetupService;
+    private final MeetupParticipationService meetupParticipationService;
+    private final MeetupReportService meetupReportService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<GetLocalInterviewMeetupsResponse>> searchMeetups(
+            @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) Double latitude,
             @RequestParam(required = false) Double longitude,
             @RequestParam(required = false) Integer radiusMeters,
+            @RequestParam(defaultValue = "DEVICE") MeetupSearchCenterType centerType,
             @RequestParam(required = false) Double swLat,
             @RequestParam(required = false) Double swLng,
             @RequestParam(required = false) Double neLat,
@@ -45,6 +52,7 @@ public class LocalInterviewMeetupController {
                 latitude,
                 longitude,
                 radiusMeters,
+                centerType,
                 swLat,
                 swLng,
                 neLat,
@@ -57,7 +65,7 @@ public class LocalInterviewMeetupController {
                 page,
                 size
         );
-        return ResponseEntity.ok(ApiResponse.success(localInterviewMeetupService.searchMeetups(criteria)));
+        return ResponseEntity.ok(ApiResponse.success(localInterviewMeetupService.searchMeetups(userId, criteria)));
     }
 
     @GetMapping("/me")
@@ -88,13 +96,22 @@ public class LocalInterviewMeetupController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
     }
 
+    @DeleteMapping("/{meetupId}")
+    public ResponseEntity<ApiResponse<Void>> cancelMeetup(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID meetupId
+    ) {
+        localInterviewMeetupService.cancelMeetup(userId, meetupId);
+        return ResponseEntity.ok(ApiResponse.noContent());
+    }
+
     @PostMapping("/{meetupId}/participants")
     public ResponseEntity<ApiResponse<Void>> joinMeetup(
             @AuthenticationPrincipal UUID userId,
             @PathVariable UUID meetupId,
             @Valid @RequestBody(required = false) CreateMeetupParticipantRequest request
     ) {
-        localInterviewMeetupService.joinMeetup(userId, meetupId, request);
+        meetupParticipationService.joinMeetup(userId, meetupId, request);
         return ResponseEntity.ok(ApiResponse.noContent());
     }
 
@@ -103,7 +120,7 @@ public class LocalInterviewMeetupController {
             @AuthenticationPrincipal UUID userId,
             @PathVariable UUID meetupId
     ) {
-        localInterviewMeetupService.leaveMeetup(userId, meetupId);
+        meetupParticipationService.leaveMeetup(userId, meetupId);
         return ResponseEntity.ok(ApiResponse.noContent());
     }
 
@@ -113,18 +130,28 @@ public class LocalInterviewMeetupController {
             @PathVariable UUID meetupId
     ) {
         return ResponseEntity.ok(ApiResponse.success(
-                localInterviewMeetupService.getMeetupApplicants(userId, meetupId)
+                meetupParticipationService.getMeetupApplicants(userId, meetupId)
         ));
     }
 
-    @PatchMapping("/{meetupId}/participants/{userId}")
+    @PatchMapping("/{meetupId}/participants/{participantId}")
     public ResponseEntity<ApiResponse<Void>> reviewApplicant(
-            @AuthenticationPrincipal UUID hostUserId,
+            @AuthenticationPrincipal UUID userId,
             @PathVariable UUID meetupId,
-            @PathVariable("userId") UUID applicantUserId,
+            @PathVariable UUID participantId,
             @Valid @RequestBody UpdateMeetupParticipantStatusRequest request
     ) {
-        localInterviewMeetupService.reviewApplicant(hostUserId, meetupId, applicantUserId, request);
+        meetupParticipationService.reviewApplicant(userId, meetupId, participantId, request);
+        return ResponseEntity.ok(ApiResponse.noContent());
+    }
+
+    @PostMapping("/{meetupId}/reports")
+    public ResponseEntity<ApiResponse<Void>> reportMeetup(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID meetupId,
+            @Valid @RequestBody CreateMeetupReportRequest request
+    ) {
+        meetupReportService.report(userId, meetupId, request);
         return ResponseEntity.ok(ApiResponse.noContent());
     }
 }
