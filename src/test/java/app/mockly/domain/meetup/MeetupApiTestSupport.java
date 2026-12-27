@@ -249,6 +249,17 @@ public abstract class MeetupApiTestSupport {
                         + ", \"detail\": " + detailJson + "}"));
     }
 
+    protected ResultActions block(LocalInterviewMeetupParticipant target, String token) throws Exception {
+        return blockWith("\"" + target.getId() + "\"", token);
+    }
+
+    protected ResultActions blockWith(String participantIdJson, String token) throws Exception {
+        return mockMvc.perform(post("/api/users/me/blocks")
+                .header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"participantId\": " + participantIdJson + "}"));
+    }
+
     protected ResultActions withdraw(User user, String token) throws Exception {
         return mockMvc.perform(delete("/api/users/{userId}", user.getId()).header("Authorization", token));
     }

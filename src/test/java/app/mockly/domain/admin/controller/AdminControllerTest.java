@@ -218,6 +218,7 @@ class AdminControllerTest extends MeetupApiTestSupport {
 
         updateMeetup(meetup.getId(), "{\"hidden\": true}").andExpect(status().isOk());
 
+        myMeetups(hostToken).andExpect(jsonPath("$.data.meetups[0].pendingApplicantCount").value(0));
         for (ResultActions refused : new ResultActions[]{
                 review(meetup, pending.getId(), "APPROVED"), review(meetup, pending.getId(), "REJECTED"),
                 leave(meetup, applicantToken), join(meetup, thirdToken)}) {
@@ -270,6 +271,36 @@ class AdminControllerTest extends MeetupApiTestSupport {
                 .containsExactly(
                         tuple(AdminActionType.USER_SUSPENDED, hostUser.getId(), "욕설 신고 3건"),
                         tuple(AdminActionType.USER_UNSUSPENDED, hostUser.getId(), null));
+    }
+
+    @Test
+    @DisplayName("숨긴 동안 방장이 차단했거나 이용이 정지된 사람은 모임을 되돌려도 확정된 자리로 돌아오지 않는다")
+    void hiddenMeetup_blockedOrSuspendedMember_doesNotComeBack() throws Exception {
+        LocalInterviewMeetup meetup = saveMeetup("연남동 모의면접");
+        LocalInterviewMeetupParticipant blocked = saveApproved(meetup, applicantUser);
+        saveApproved(meetup, thirdUser);
+        updateMeetup(meetup.getId(), "{\"hidden\": true}").andExpect(status().isOk());
+
+        block(blocked, hostToken).andExpect(status().isOk());
+        updateUser(thirdUser.getId(), "{\"localInterviewSuspended\": true}").andExpect(status().isOk());
+        updateMeetup(meetup.getId(), "{\"hidden\": false}").andExpect(status().isOk());
+
+        detail(meetup, applicantToken)
+                .andExpect(jsonPath("$.data.myParticipationStatus").value("REJECTED"))
+                .andExpect(jsonPath("$.data.placeName").value(nullValue()))
+                .andExpect(jsonPath("$.data.currentParticipants").value(1));
+        assertThat(recordOf(meetup, thirdUser).getStatus()).isEqualTo(MeetupParticipationStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("정지된 사람이 탈퇴하면 정지가 아니라 없는 계정으로 답한다 (404 USER_NOT_FOUND)")
+    void suspendedUser_afterWithdrawal_isNotFound() throws Exception {
+        updateUser(applicantUser.getId(), "{\"localInterviewSuspended\": true}").andExpect(status().isOk());
+        withdraw(applicantUser, applicantToken).andExpect(status().isOk());
+
+        search(applicantToken)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("USER_NOT_FOUND"));
     }
 
     @Test

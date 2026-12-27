@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -26,7 +25,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -330,17 +328,6 @@ class UserBlockControllerTest extends MeetupApiTestSupport {
         ObjectNode body = (ObjectNode) objectMapper.readTree(response.getContentAsString());
         body.remove("timestamp");
         return response.getStatus() + " " + body;
-    }
-
-    private ResultActions block(LocalInterviewMeetupParticipant target, String token) throws Exception {
-        return blockWith("\"" + target.getId() + "\"", token);
-    }
-
-    private ResultActions blockWith(String participantIdJson, String token) throws Exception {
-        return mockMvc.perform(post("/api/users/me/blocks")
-                .header("Authorization", token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"participantId\": " + participantIdJson + "}"));
     }
 
     private ResultActions getBlocks(String token) throws Exception {

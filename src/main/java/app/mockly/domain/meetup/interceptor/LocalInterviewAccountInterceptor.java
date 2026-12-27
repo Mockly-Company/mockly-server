@@ -28,7 +28,7 @@ public class LocalInterviewAccountInterceptor implements HandlerInterceptor {
                 || userRepository.existsByIdAndDeletedAtIsNullAndLocalInterviewSuspendedAtIsNull(userId)) {
             return true;
         }
-        throw new BusinessException(userRepository.existsByIdAndLocalInterviewSuspendedAtIsNotNull(userId)
+        throw new BusinessException(userRepository.existsByIdAndDeletedAtIsNullAndLocalInterviewSuspendedAtIsNotNull(userId)
                 ? ApiStatusCode.LOCAL_INTERVIEW_SUSPENDED
                 : ApiStatusCode.USER_NOT_FOUND);
     }

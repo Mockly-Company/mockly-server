@@ -21,9 +21,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByIdAndRoleAndDeletedAtIsNull(UUID userId, UserRole role);
 
-    boolean existsByIdAndLocalInterviewSuspendedAtIsNotNull(UUID userId);
-
     boolean existsByIdAndDeletedAtIsNullAndLocalInterviewSuspendedAtIsNull(UUID userId);
+
+    boolean existsByIdAndDeletedAtIsNullAndLocalInterviewSuspendedAtIsNotNull(UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :userId")
