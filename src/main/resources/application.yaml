@@ -23,6 +23,8 @@ spring:
 
   flyway:
     enabled: true
+    # 병렬 에픽(V2~V5) 순차 머지 기간 동안 번호 순서 외 마이그레이션을 허용하며, 통합 후 FLYWAY_OUT_OF_ORDER=false 전환 가능
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
 
   sql:
     init:
@@ -55,6 +57,14 @@ oauth:
       ios: ${GOOGLE_IOS_CLIENT_ID:} # 미설정 시 iOS 로그인만 실패, Android는 영향 없음
     token-uri: https://oauth2.googleapis.com/token
     issuer: https://accounts.google.com
+  apple:
+    client-id: ${APPLE_CLIENT_ID:com.mockly.mobile}
+    team-id: ${APPLE_TEAM_ID:}
+    key-id: ${APPLE_KEY_ID:}
+    private-key: ${APPLE_PRIVATE_KEY:}
+    token-uri: ${APPLE_TOKEN_URI:https://appleid.apple.com/auth/token}
+    jwks-uri: ${APPLE_JWKS_URI:https://appleid.apple.com/auth/keys}
+    issuer: ${APPLE_ISSUER:https://appleid.apple.com}
 
 logging:
   level:

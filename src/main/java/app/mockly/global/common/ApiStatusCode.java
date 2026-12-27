@@ -15,6 +15,7 @@ public enum ApiStatusCode {
     VALIDATION_ERROR(400, "VALIDATION_ERROR", "입력값 검증에 실패했습니다"),
     INVALID_CLIENT_INFO(400, "INVALID_CLIENT_INFO", "클라이언트 정보가 유효하지 않습니다"),
     DUPLICATE_RESOURCE(400, "DUPLICATE_RESOURCE", "이미 존재하는 리소스입니다"),
+    PROFILE_REQUIRED(400, "PROFILE_REQUIRED", "닉네임, 직무, 경력 연차를 먼저 입력해야 합니다"),
 
     // 401: 인증 오류
     UNAUTHORIZED(401, "UNAUTHORIZED", "인증이 필요합니다"),
@@ -22,12 +23,14 @@ public enum ApiStatusCode {
     INVALID_TOKEN(401, "INVALID_TOKEN", "유효하지 않은 토큰입니다"),
     EXPIRED_TOKEN(401, "EXPIRED_TOKEN", "만료된 토큰입니다"),
     INVALID_GOOGLE_TOKEN(401, "INVALID_GOOGLE_TOKEN", "Google 토큰 검증에 실패했습니다"),
+    INVALID_APPLE_TOKEN(401, "INVALID_APPLE_TOKEN", "Apple 토큰 검증에 실패했습니다"),
 
     // 402: 구독 결제 필요
     SUBSCRIPTION_UNPAID(402, "SUBSCRIPTION_UNPAID", "결제 문제로 서비스 이용이 정지되었습니다."),
 
     // 403: 권한 오류
     FORBIDDEN(403, "FORBIDDEN", "접근 권한이 없습니다"),
+    LOCAL_INTERVIEW_SUSPENDED(403, "LOCAL_INTERVIEW_SUSPENDED", "동네면접 이용이 정지된 계정입니다"),
 
     // 404: 리소스 찾을 수 없음
     USER_NOT_FOUND(404, "USER_NOT_FOUND", "사용자를 찾을 수 없습니다"),
@@ -39,8 +42,11 @@ public enum ApiStatusCode {
     // 500: 서버 오류
     INTERNAL_SERVER_ERROR(500, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다"),
     FILE_UPLOAD_ERROR(500, "FILE_UPLOAD_ERROR", "파일 업로드에 실패했습니다"),
+    OAUTH_CONFIG_ERROR(500, "OAUTH_CONFIG_ERROR", "소셜 로그인 서버 설정이 올바르지 않습니다"),
 
-    // 503: 외부 서비스 오류
+    // 502 / 503: 외부 서비스 오류
+    EXTERNAL_AUTH_ERROR(502, "EXTERNAL_AUTH_ERROR", "외부 인증 서버 연동 중 오류가 발생했습니다"),
+    EXTERNAL_PAYMENT_ERROR(502, "EXTERNAL_PAYMENT_ERROR", "외부 결제 서비스 연동 중 오류가 발생했습니다"),
     AI_SERVICE_ERROR(503, "AI_SERVICE_ERROR", "AI 서비스 오류가 발생했습니다");
 
     private final int status;
