@@ -41,6 +41,9 @@ jobs:
           prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} --comment'
           # 여기서 허용해야 줄 단위 댓글 도구가 실행 환경에 올라온다.
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          # 이 액션은 첫 응답에서 실행을 끝낸다. 하위 에이전트가 뒤에서 돌면 리뷰가 버려지므로 끝날 때까지 기다리게 한다.
+          # https://github.com/anthropics/claude-code-action/issues/1499
+          settings: '{"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
 
