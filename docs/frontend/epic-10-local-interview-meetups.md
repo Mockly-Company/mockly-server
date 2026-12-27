@@ -32,6 +32,7 @@
 | `meetups[].placeName`   | 항상 있음        | **없앰**. `addressLabel`(동 이름)만 보냄                                                   |
 | `meetups[].latitude` 등 | 실제 좌표        | 실제 위치에서 200~400m 떨어진 어림한 좌표. 거리와 정렬도 이 좌표로 계산. 같은 모임은 늘 같음 |
 | `meetups[].jobRole`     | 항상 있음        | 개발자 모임이 아니면 `null`                                                                |
+| `meetups[].recruitDeadline` | 없음         | 모집 마감 시각. 마감 8시간 전부터 `마감 임박`, 지나면 `마감`으로 표시                      |
 | 영역 검색 + `DISTANCE`  | 정렬하지 않은 값 | `400 VALIDATION_ERROR`. 거리를 잴 기준이 없음                                              |
 
 `centerType=DEVICE`로 찾으면 위치정보법에 따라 이용 사실을 기록합니다. 좌표는 저장하지 않습니다. 고른 지역이나 지도 영역으로 찾을 때는 기록하지 않습니다.
@@ -74,6 +75,7 @@
 ### 2.5 내 모임: `GET /api/local-interview-meetups/me`
 
 - `placeName`은 내가 방장이거나 확정된 모임에만 있습니다.
+- `recruitDeadline`은 모임 찾기와 같은 모집 마감 시각입니다.
 - `isCancelled`는 방장이 취소했거나 운영자가 숨긴 모임이면 `true`입니다.
 - 여기 나오는 모임은 모두 상세가 열립니다.
 - 내가 차단한 방장의 모임은 빠집니다. 나를 차단한 방장의 모임은 `REJECTED`로 남습니다.
