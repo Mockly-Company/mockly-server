@@ -1,80 +1,141 @@
-# Epic #10 — 동네면접(Local Interview Meetups) MVP API 안내
+# 동네면접 API 안내 (에픽 #10)
 
 ## 1. 변경 개요
 
-- **목적**: 모바일 앱(`@mockly/api/src/local-interview-meetups`)에 Mock 어댑터 기준으로 선구현되어 있던 동네면접 오프라인 모임 API 8종을 백엔드 실서버에 구현했습니다.
-- **변경 범위**:
-  - `GET /api/local-interview-meetups` — 반경(`latitude`, `longitude`, `radiusMeters`) XOR 지도 영역(`swLat`, `swLng`, `neLat`, `neLng`) 기반 검색 및 필터·정렬·1-based 페이지네이션
-  - `GET /api/local-interview-meetups/{meetupId}` — 모임 상세 조회 (방장·`APPROVED` 참여자에게만 `fullAddress` 노출, 미승인 사용자에게는 `null` 반환)
-  - `POST /api/local-interview-meetups` — 장소 확정(`PLACE_CONFIRMED`) 오프라인(`OFFLINE`) 모임 생성 및 생성자 자동 방장 등록 (`currentParticipants = 1`)
-  - `GET /api/local-interview-meetups/me` — 내가 개설했거나 참여 신청한 모임 목록 (`role`, `myParticipationStatus`, `pendingApplicantCount`, `endsAt`)
-  - `POST /api/local-interview-meetups/{meetupId}/participants` — 모임 참여 신청 (`PENDING`, 이전 `CANCELLED` 이력 재신청 허용)
-  - `DELETE /api/local-interview-meetups/{meetupId}/participants/me` — 내 참여 신청 취소 / 모임 나가기 (`APPROVED` 취소 시 `currentParticipants` 감소, 방장 탈퇴 차단)
-  - `GET /api/local-interview-meetups/{meetupId}/participants` — 방장 전용 신청자·참여자 전체 목록 조회
-  - `PATCH /api/local-interview-meetups/{meetupId}/participants/{userId}` — 방장 전용 승인(`APPROVED`) / 거절(`REJECTED`) 처리 (`PESSIMISTIC_WRITE` 잠금 기반 정원 보호)
-- **제외 항목**:
-  - 장소 미확정(`AREA_ONLY` 등) 모임 생성, 모임 내 실시간 채팅 및 후기/노쇼 신고 기능 (후속 단계)
+앱에는 동네면접 화면이 모의 응답으로 만들어져 있고 서버 API는 없었습니다. 모임 API 10개, 차단 API 3개, 운영자 API 4개를 추가했습니다.
 
----
+모의 응답과 가장 다른 점은 **누가 보느냐에 따라 응답이 달라진다**는 것입니다. 모의 응답은 로그인한 누구에게나 장소와 이름을 보냈습니다. 서버는 모임과 나의 관계를 보고 정합니다.
+
+|                                    | 관계 없음 | 신청 중 | 확정               | 방장             |
+| ---------------------------------- | --------- | ------- | ------------------ | ---------------- |
+| 장소 이름, 상세 주소, 정확한 좌표  | ✕         | ✕       | ○                  | ○                |
+| 참여자 닉네임                      | ✕         | ✕       | ○                  | ○                |
+| 참여 신청                          | ○         |         |                    |                  |
+| 신청 취소, 나가기                  |           | ○       | ○                  |                  |
+| 신청자 목록, 승인, 거절, 모임 취소 |           |         |                    | ○                |
+| 모임 신고                          | ○         | ○       | ○                  | ✕                |
+| 신고하거나 차단할 수 있는 사람     | 방장      | 방장    | 방장, 확정된 사람  | 신청한 모든 사람 |
+
+거절됐거나 신청을 취소한 사람은 `관계 없음`입니다. 확정됐던 사람도 나가면 장소와 이름이 다시 가려집니다.
+
+**포함하지 않은 것**: 장소가 정해지지 않은 모임, 온라인 모임, 알림, 채팅, 매너 평가, 지도용 좌표 API.
 
 ## 2. API 변경 사항
 
-### 2.1 `GET /api/local-interview-meetups` (신규)
+`이전`은 `@mockly/api`의 모의 응답과 타입, `이후`는 서버입니다. 모든 응답은 `ApiResponse<T>`로 감싸고, 모든 API에 로그인이 필요합니다.
 
-- **쿼리 파라미터**:
-  - 반경 모드: `latitude`, `longitude`, `radiusMeters` (선택, 기본값 `3000`, 최대 `50000`)
-  - 영역 모드: `swLat`, `swLng`, `neLat`, `neLng`
-  - **배타 조건(XOR)**: 반경 파라미터와 영역 파라미터를 동시에 전달하거나 모두 누락하면 `400 VALIDATION_ERROR`
-  - 필터(선택): `jobCategory` (`DEVELOPER` | `DESIGNER` | `PRODUCT_MANAGER`), `jobRole` (`BACKEND` | `FRONTEND` | `AI_ML` | `DATA_ENGINEERING`), `interviewType` (`TECHNICAL` | `CULTURE_FIT` | `PORTFOLIO`), `experienceLevel` (`ENTRY` | `JUNIOR` | `MID` | `SENIOR`)
-  - 정렬/페이징: `sort` (`DISTANCE` | `STARTS_AT`), `page` (1-based, 기본 `1`), `size` (기본 `20`, 최대 `50`) — Bounding Box + Haversine DB 쿼리 및 `COUNT` 쿼리로 서버 메모리 전량 로딩 없이 SQL 레벨에서 페이징 처리됩니다.
-- **성공 응답 (`200 OK`)**: `meetups[]` (`distanceMeters`는 반경 검색 시 정수 m, 영역 검색 시 `null`) + `pagination` (`page`, `size`, `totalElements`, `totalPages`, `hasNext`)
+### 2.1 모임 찾기: `GET /api/local-interview-meetups`
 
-### 2.2 `GET /api/local-interview-meetups/{meetupId}` (신규)
+| 항목                    | 이전             | 이후                                                                                       |
+| ----------------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| `centerType`            | 없음             | 반경 검색의 중심이 내 위치면 `DEVICE`(기본값), 고른 지역이면 `REGION`                       |
+| `meetups[].placeName`   | 항상 있음        | **없앰**. `addressLabel`(동 이름)만 보냄                                                   |
+| `meetups[].latitude` 등 | 실제 좌표        | 실제 위치에서 200~400m 떨어진 어림한 좌표. 거리와 정렬도 이 좌표로 계산. 같은 모임은 늘 같음 |
+| `meetups[].jobRole`     | 항상 있음        | 개발자 모임이 아니면 `null`                                                                |
+| 영역 검색 + `DISTANCE`  | 정렬하지 않은 값 | `400 VALIDATION_ERROR`. 거리를 잴 기준이 없음                                              |
 
-- **핵심 필드**:
-  - `fullAddress`: 방장(`amIHost == true`) 또는 승인된 참여자(`myParticipationStatus == "APPROVED"`)에게만 반환되며, 미참여자·`PENDING`·`REJECTED`·`CANCELLED` 상태에서는 `null`이 반환됩니다.
-  - `participantSummaries`: `APPROVED` 상태 참여자 요약 목록 (`nickname`, `isHost`, `jobCategory`, `jobRole`, `experienceYears`, `experienceLevel`) — 모임 모집 조건 복사값이 아닌 각 참여자의 개별 프로필 스냅샷이 노출됩니다.
-  - `isFull`: `currentParticipants >= maxParticipants`
-  - `recruitDeadline`, `myParticipationStatus`, `amIHost` 포함
+`centerType=DEVICE`로 찾으면 위치정보법에 따라 이용 사실을 기록합니다. 좌표는 저장하지 않습니다. 고른 지역이나 지도 영역으로 찾을 때는 기록하지 않습니다.
 
-### 2.3 `POST /api/local-interview-meetups` (신규)
+반경(`latitude`, `longitude`, `radiusMeters`)과 영역(`swLat`, `swLng`, `neLat`, `neLng`)은 둘 중 하나만 보냅니다. 함께 보내거나 둘 다 빼면 400입니다. `radiusMeters`는 기본 3000, 최대 50000이고 `size`는 기본 20, 최대 50입니다.
 
-- **검증 규칙**:
-  - `startsAt < endsAt`, `recruitDeadline <= startsAt` 위반 시 `400 VALIDATION_ERROR`
-  - `maxParticipants` `2`~`8`, `locationStatus: "PLACE_CONFIRMED"`, `meetingType: "OFFLINE"`
-  - 선택 필드 `hostJobCategory`, `hostJobRole`, `hostExperienceYears` (`0`~`50`), `hostExperienceLevel` 전달 시 개설자의 실제 직무·연차 프로필을 방장 참여자 스냅샷으로 기록합니다 (미전달 시 하위 호환 기본값으로 저장).
-- **성공 응답 (`201 Created`)**: `{ "meetupId": "<uuid>" }`
+다음 모임은 나오지 않습니다: 시작한 모임, 취소된 모임, 운영자가 숨긴 모임, 나와 방장 중 한쪽이라도 상대를 차단한 모임.
 
-### 2.4 `GET /api/local-interview-meetups/me` (신규)
+### 2.2 모임 상세: `GET /api/local-interview-meetups/{meetupId}`
 
-- 개설한 모임(`role: "HOST"`, `myParticipationStatus: "APPROVED"`, `pendingApplicantCount` 집계)과 참여 신청한 모임(`role: "PARTICIPANT"`, `pendingApplicantCount: 0`)을 `endsAt`과 함께 반환합니다.
+| 항목                                     | 이전      | 이후                                                          |
+| ---------------------------------------- | --------- | ------------------------------------------------------------- |
+| `addressLabel`                           | 없음      | 동 이름. 누구에게나 보냄                                      |
+| `placeName`                              | 항상 있음 | 방장과 확정된 사람이 아니면 `null`                            |
+| `latitude`, `longitude`                  | 실제 좌표 | 방장과 확정된 사람이 아니면 어림한 좌표                       |
+| `participantSummaries[].nickname`        | 있음      | 방장과 확정된 사람이 아니면 `null`                            |
+| `participantSummaries[].participantId`   | 선택      | UUID. 나 자신과 신고할 수 없는 사람은 `null`                  |
+| `jobRole`, `participantSummaries[].jobRole` | 항상 있음 | 개발자가 아니면 `null`                                        |
+| `isCancelled`                            | 없음      | 방장이 취소한 모임이면 `true`                                 |
 
-### 2.5 참여 신청·취소 및 방장 심사 API 4종 (신규)
+숨긴 모임과 차단한 사이의 모임은 없는 모임과 똑같이 `404 RESOURCE_NOT_FOUND`입니다. 다만 함께한 지난 모임은 나중에라도 신고할 수 있도록 차단한 뒤에도 보입니다.
 
-- `POST /api/local-interview-meetups/{meetupId}/participants` (`{ "message": "...", "jobCategory"?, "jobRole"?, "experienceYears"?, "experienceLevel"? }`) -> `data: null` (`200 OK`)
-  - 신청자의 직군·직무·연차(`0`~`50`)·경력 수준 선택 필드를 전달하면 모임 모집 타깃과 무관하게 신청자 본인의 프로필 스냅샷이 기록됩니다 (`experienceYears`만 전달 시 `experienceLevel` 자동 산출, 미전달 시 `0`년/`ENTRY` 기본값).
-  - 중복 활성 신청 시 `400 DUPLICATE_RESOURCE`, 본인 모임·마감 경과·정원 마감·거절 이력 시 `400 VALIDATION_ERROR`
-- `DELETE /api/local-interview-meetups/{meetupId}/participants/me` -> `data: null` (`200 OK`)
-  - 방장 탈퇴 시도 시 `400 VALIDATION_ERROR`
-- `GET /api/local-interview-meetups/{meetupId}/participants` -> `{ "participants": [...] }` (`200 OK`, 비방장 `403 FORBIDDEN`)
-- `PATCH /api/local-interview-meetups/{meetupId}/participants/{userId}` (`{ "status": "APPROVED" | "REJECTED" }`) -> `data: null` (`200 OK`, 비방장 `403 FORBIDDEN`, 정원 초과 승인 시 `400 VALIDATION_ERROR`)
+`latitude`, `longitude`를 함께 보내면 `distanceMeters`를 계산하고 위치 이용 사실을 기록합니다.
 
----
+### 2.3 모임 만들기: `POST /api/local-interview-meetups`
+
+- 방장의 직무와 연차는 요청으로 받지 않고 저장된 프로필에서 가져옵니다. 프로필이 비어 있으면 `400 PROFILE_REQUIRED`입니다.
+- `jobRole`은 개발자 모임에만 필요합니다. 다른 직군은 보내도 저장하지 않습니다.
+- `recruitDeadline`은 지금보다 뒤이고 `startsAt`보다 늦지 않아야 합니다. `maxParticipants`는 2~8입니다.
+- `fullAddress`는 선택입니다.
+
+### 2.4 모임 취소: `DELETE /api/local-interview-meetups/{meetupId}` (새로 추가)
+
+방장만 할 수 있고, 시작한 뒤에는 400입니다. 이미 취소한 모임을 다시 취소하면 200입니다. 취소한 모임은 검색에서 빠지고 상세와 내 모임에는 `isCancelled: true`로 남습니다.
+
+### 2.5 내 모임: `GET /api/local-interview-meetups/me`
+
+- `placeName`은 내가 방장이거나 확정된 모임에만 있습니다.
+- `isCancelled`는 방장이 취소했거나 운영자가 숨긴 모임이면 `true`입니다. **숨긴 모임의 상세는 404**이므로 눌렀을 때의 안내가 필요합니다.
+- 내가 차단한 방장의 모임은 빠집니다. 나를 차단한 방장의 모임은 `REJECTED`로 남습니다.
+
+### 2.6 신청과 심사
+
+| API                                          | 이전                       | 이후                                                                       |
+| -------------------------------------------- | -------------------------- | -------------------------------------------------------------------------- |
+| `POST /{meetupId}/participants`              | 거절된 뒤에도 신청됨       | 거절된 모임은 400. 프로필이 비어 있으면 `400 PROFILE_REQUIRED`             |
+| `DELETE /{meetupId}/participants/me`         |                            | 시작한 뒤에는 400                                                          |
+| `GET /{meetupId}/participants`               | `userId` 있음              | **`userId`를 없앰**. `participantId`로 가리킴. 방장 자신은 `null`          |
+| `PATCH /{meetupId}/participants/{participantId}` | 경로에 `userId`를 넣음 | **경로에 `participantId`를 넣음**. 신청 중인 사람만 처리할 수 있음         |
+
+신청 요청은 `message`(최대 300자, 선택)만 받습니다.
+
+### 2.7 신고: `POST /api/local-interview-meetups/{meetupId}/reports`
+
+모의 응답과 같습니다. `participantId`가 없으면 모임을 신고합니다. `reason`이 `OTHER`면 `detail`(최대 500자)이 필요합니다. 내가 만든 모임과 나 자신은 신고할 수 없습니다.
+
+### 2.8 차단: `/api/users/me/blocks`
+
+| API                 | 설명                                                                     |
+| ------------------- | ------------------------------------------------------------------------ |
+| `GET`               | `blocks[]`: `blockId`, `nickname`(볼 수 없던 사람이면 `null`), `meetupTitle`, `blockedAt` |
+| `POST`              | `{ "participantId": "<uuid>" }`. 이미 차단한 사람이면 200                |
+| `DELETE /{blockId}` | 이미 푼 차단이면 404                                                     |
+
+차단하면 두 사람의 예정된 모임에서 서로 빠집니다. 차단한 사람의 신청은 `CANCELLED`, 차단당한 사람의 신청은 `REJECTED`가 됩니다. 차단을 풀어도 되돌아오지 않습니다.
+
+### 2.9 새 오류 코드
+
+| 코드                        | 상태 | 뜻                                                                       |
+| --------------------------- | ---- | ------------------------------------------------------------------------ |
+| `PROFILE_REQUIRED`          | 400  | 닉네임, 직군, 직무(개발자만), 연차 가운데 빈 것이 있음                   |
+| `LOCAL_INTERVIEW_SUSPENDED` | 403  | 동네면접 이용이 정지됨. `/api/local-interview-meetups/**` 전체에 해당    |
+
+모든 API에서 형식이 틀린 요청 본문, UUID, 선택값은 이제 500이 아니라 `400 VALIDATION_ERROR`입니다.
+
+### 2.10 운영자 API: `/api/admin/**`
+
+앱에서는 쓰지 않습니다. 신고 목록과 처리, 모임 숨기기, 이용 정지가 있고 관리자가 아니면 `403 FORBIDDEN`입니다.
 
 ## 3. 프론트 수정 대상
 
-- **이번 배포 필수**:
-  - `@mockly/api`의 동네면접 Mock 전용 라우트 고정 우회를 해제하여 `EXPO_PUBLIC_USE_API_MOCK !== 'true'`인 기본 실서버 모드에서 `/api/local-interview-meetups/**` 요청이 백엔드로 전달되도록 전환합니다.
-- **후속 API 대기**: 없음 (MVP 8종 전체 구현 완료)
-- **선택 개선 항목**:
-  - 모임 생성 화면에서 선택 입력인 상세 주소(`fullAddress`) 및 방장 본인 프로필(`hostJobCategory`, `hostJobRole`, `hostExperienceYears`, `hostExperienceLevel`), 참여 신청 시 본인 프로필(`jobCategory`, `jobRole`, `experienceYears`, `experienceLevel`)을 전달하면 참여자 요약 카드에 실제 개인 프로필이 표시됩니다 (Epic #8 사용자 프로필 통합 후 `User` 기본값과 자동 연동 가능).
+### 이번 배포 필수
 
----
+동네면접은 앱에서 숨겨져 있습니다(`EXPO_PUBLIC_LOCAL_INTERVIEW_ENABLED`). 다시 열기 전에 끝내야 합니다.
+
+- **프로필 입력**: 닉네임, 직군, 직무, 연차를 받는 화면이 없습니다. `PATCH /api/users/me`(에픽 #8)로 저장합니다. 없으면 모임을 만들거나 신청할 수 없습니다.
+- **장소 표시**: 목록과 상세의 동 이름을 `placeName`이 아니라 `addressLabel`에서 가져옵니다. `placeName`과 `jobRole`은 `null`일 수 있습니다.
+- **승인·거절**: `userId` 대신 `participantId`를 보냅니다.
+- **모임 취소**: 방장 화면의 취소 버튼과 `취소됨` 표시
+- **`centerType`**: 지역을 골라 찾을 때 `REGION`을 보냅니다.
+- **오류 안내**: `PROFILE_REQUIRED`, `LOCAL_INTERVIEW_SUSPENDED`, 숨긴 모임의 404
+
+### 후속 API 대기
+
+- 알림이 없어 승인, 거절, 취소는 목록을 다시 열어야 보입니다.
+- 지도 핀은 목록이 받아온 모임만 보여줍니다. 지도용 좌표 API는 정해지지 않았습니다.
+
+### 선택 개선 항목
+
+- 모임을 만들 때 상세 주소(`fullAddress`)를 받으면 확정된 사람이 찾아오기 쉽습니다.
 
 ## 4. 호환성 및 확인 기준
 
-- **Breaking Change**: 없음 (`@mockly/api/src/local-interview-meetups/types.ts`의 모든 DTO 필드명·enum 문자열·1-based 페이지 번호와 1:1 일치하며 추가된 프로필 스냅샷 요청 필드는 모두 optional)
-- **유지 계약**:
-  - 모든 엔드포인트는 인증된 회원 Bearer 토큰(`Authorization: Bearer <accessToken>`)을 기준으로 동작하며 공통 `ApiResponse<T>` 봉투를 반환합니다.
-- **릴리스 노트**: 병렬 에픽 마이그레이션(`V2`~`V5`)의 순차 반영을 위해 `spring.flyway.out-of-order: ${FLYWAY_OUT_OF_ORDER:true}`로 설정되어 있으며, 모든 병렬 마이그레이션이 `main`에 통합된 이후 운영 환경에서 `FLYWAY_OUT_OF_ORDER=false`로 잠글 수 있습니다.
-- **계약 기준**: Spring REST Docs 및 `./gradlew openapi3`로 생성된 `openapi3.yaml`을 최종 필드 계약 기준으로 삼습니다.
+- **바뀌어서 앱 수정이 필요한 것**: 목록의 `placeName` 제거, 신청자의 `userId` 제거, 심사 경로의 `participantId`, `null`이 될 수 있는 `placeName`·`nickname`·`jobRole`. 동네면접은 숨겨져 있어 지금 쓰는 앱에는 영향이 없습니다.
+- **유지하는 것**: 경로, 1부터 시작하는 페이지 번호, 선택값 문자열, 시각 형식(UTC ISO-8601)
+- **함께 필요한 것**: 에픽 #8의 프로필 수정과 회원 탈퇴 API. 탈퇴하면 연 모임은 취소되고 신청과 차단 기록이 정리됩니다.
+- **최종 계약**: Spring REST Docs와 `./gradlew openapi3`로 만든 `openapi3.yaml`
