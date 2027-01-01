@@ -21,7 +21,8 @@ public class SpatialDistancePolicy {
     private static final int SAME_PLACE_METERS = 50;
     /** 같은 장소의 다른 좌표에서 재도 200~400m를 벗어나지 않게 양쪽에 두는 여유 */
     private static final int APPROXIMATION_MARGIN_METERS = SAME_PLACE_METERS + 1;
-    private static final double METERS_PER_DEGREE_LAT = 111_320.0;
+    // 사전 필터에서만 부동소수점 경계 오차를 흡수한다.
+    private static final double BBOX_MARGIN_METERS = 0.001;
 
     public record BoundingBox(
             double minLat,
@@ -114,18 +115,29 @@ public class SpatialDistancePolicy {
 
             double originLatRad = Math.toRadians(criteria.latitude());
             double actualCosOriginLat = Math.cos(originLatRad);
-            double safeCosLat = Math.max(0.01, actualCosOriginLat);
-            double latDelta = radius / METERS_PER_DEGREE_LAT;
-            double lngDelta = radius / (METERS_PER_DEGREE_LAT * safeCosLat);
             // calculateDistanceMeters rounds half-up (Math.round), so distance <= radius iff exactMeters < radius + 0.5
-            double maxHalfAngleSin = Math.sin((radius + 0.5) / (2.0 * EARTH_RADIUS_METERS));
+            double angularRadius = (radius + 0.5) / EARTH_RADIUS_METERS;
+            double maxHalfAngleSin = Math.sin(angularRadius / 2.0);
             double maxHaversineH = maxHalfAngleSin * maxHalfAngleSin;
+
+            double boxAngle = angularRadius + BBOX_MARGIN_METERS / EARTH_RADIUS_METERS;
+            double latDelta = Math.toDegrees(boxAngle);
+            // 극점을 포함하거나 날짜 변경선에서 경도 구간이 갈라지면 단일 BETWEEN 대신 전체 경도를 후보로 둔다.
+            double minLng = -180.0;
+            double maxLng = 180.0;
+            if (Math.abs(criteria.latitude()) + latDelta < 90.0) {
+                double lngDelta = Math.toDegrees(Math.asin(Math.min(1.0, Math.sin(boxAngle) / actualCosOriginLat)));
+                if (Math.abs(criteria.longitude()) + lngDelta < 180.0) {
+                    minLng = criteria.longitude() - lngDelta;
+                    maxLng = criteria.longitude() + lngDelta;
+                }
+            }
 
             return new BoundingBox(
                     Math.max(-90.0, criteria.latitude() - latDelta),
                     Math.min(90.0, criteria.latitude() + latDelta),
-                    Math.max(-180.0, criteria.longitude() - lngDelta),
-                    Math.min(180.0, criteria.longitude() + lngDelta),
+                    minLng,
+                    maxLng,
                     true,
                     criteria.latitude(),
                     criteria.longitude(),
