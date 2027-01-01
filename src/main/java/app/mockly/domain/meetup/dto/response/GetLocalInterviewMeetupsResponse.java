@@ -1,6 +1,7 @@
 package app.mockly.domain.meetup.dto.response;
 
 import app.mockly.domain.meetup.entity.*;
+import app.mockly.domain.meetup.service.MeetupAddressLabelPolicy;
 
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +26,10 @@ public record GetLocalInterviewMeetupsResponse(
             double latitude,
             double longitude
     ) {
+        public MeetupListItem {
+            addressLabel = MeetupAddressLabelPolicy.publicLabel(addressLabel);
+        }
+
         public static MeetupListItem from(LocalInterviewMeetup meetup, Integer distanceMeters) {
             return new MeetupListItem(
                     meetup.getId().toString(),
