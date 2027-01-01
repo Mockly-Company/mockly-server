@@ -17,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -31,6 +32,7 @@ public class LocalInterviewMeetupService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final LocalInterviewMeetupRepository meetupRepository;
+    private final MeetupSearchPlan searchPlan;
     private final LocalInterviewMeetupParticipantRepository participantRepository;
     private final UserBlockRepository blockRepository;
     private final LocationUsageRecordRepository locationUsageRecordRepository;
@@ -39,9 +41,10 @@ public class LocalInterviewMeetupService {
     private final MeetupAccessPolicy accessPolicy;
 
     /** 내 위치로 찾으면 위치 이용 기록도 함께 저장한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public GetLocalInterviewMeetupsResponse searchMeetups(UUID userId, MeetupSearchCriteria criteria) {
         SpatialDistancePolicy.BoundingBox box = spatialDistancePolicy.resolveAndValidate(criteria);
+        searchPlan.apply();
         if (box.radiusMode() && criteria.centerType() == MeetupSearchCenterType.DEVICE) {
             locationUsageRecordRepository.save(
                     LocationUsageRecord.create(userId, LocationUsagePurpose.MEETUP_SEARCH));
