@@ -1,6 +1,7 @@
 package app.mockly.domain.meetup.dto.request;
 
 import app.mockly.domain.meetup.entity.*;
+import app.mockly.domain.meetup.service.MeetupAddressLabelPolicy;
 import jakarta.validation.constraints.*;
 
 import java.time.Instant;
@@ -37,6 +38,7 @@ public record CreateLocalInterviewMeetupRequest(
 
         @NotBlank(message = "동 단위 주소 라벨은 필수입니다.")
         @Size(max = 200, message = "주소 라벨은 200자 이하여야 합니다.")
+        @Pattern(regexp = MeetupAddressLabelPolicy.LABEL_FORMAT, message = "상세 주소 없이 동 단위 지역명만 입력해 주세요.")
         String addressLabel,
 
         @Size(max = 300, message = "상세 주소는 300자 이하여야 합니다.")

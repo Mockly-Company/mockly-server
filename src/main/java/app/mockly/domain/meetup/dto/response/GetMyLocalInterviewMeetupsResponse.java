@@ -2,6 +2,7 @@ package app.mockly.domain.meetup.dto.response;
 
 import app.mockly.domain.meetup.dto.MeetupPlace;
 import app.mockly.domain.meetup.entity.*;
+import app.mockly.domain.meetup.service.MeetupAddressLabelPolicy;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
@@ -32,6 +33,10 @@ public record GetMyLocalInterviewMeetupsResponse(
             Instant endsAt,
             @JsonProperty("isCancelled") boolean isCancelled
     ) {
+        public MyMeetupItem {
+            addressLabel = MeetupAddressLabelPolicy.publicLabel(addressLabel);
+        }
+
         public static MyMeetupItem of(
                 LocalInterviewMeetupParticipant participant,
                 MeetupPlace place,

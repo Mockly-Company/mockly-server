@@ -118,6 +118,33 @@ tasks.named('build') {
 	dependsOn tasks.named('openapi3')
 }
 
+// REST Docs optional fields can be omitted, but the map request parsers reject explicit null.
+tasks.matching { it.name == 'openapi3' }.configureEach {
+    doLast {
+        def file = openapiOutputDir.get().file('openapi3.yaml').asFile
+        def yaml = new com.fasterxml.jackson.dataformat.yaml.YAMLMapper()
+        def spec = yaml.readTree(file)
+        def changed = false
+        ['markers', 'cluster-search'].each { endpoint ->
+            def path = "/api/local-interview-meetups/${endpoint}".toString()
+            def operation = spec.path('paths').path(path).path('post')
+            if (operation.isMissingNode()) return // Partial REST Docs run.
+
+            def ref = operation.required('requestBody').required('content').elements().next()
+                    .required('schema').required('$ref').asText()
+            def schema = spec.requiredAt(ref.substring(1))
+            schema.findParents('nullable').each { it.remove('nullable') }
+            if (endpoint == 'cluster-search') {
+                ['clusterIds', 'meetupIds'].each { field ->
+                    schema.required('properties').required(field).putObject('items').put('type', 'string')
+                }
+            }
+            changed = true
+        }
+        if (changed) yaml.writeValue(file, spec)
+    }
+}
+
 tasks.register('applyOpenApiSecurity') {
     dependsOn tasks.named('openapi3')
 

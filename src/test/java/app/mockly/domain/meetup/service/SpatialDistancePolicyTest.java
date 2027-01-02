@@ -6,6 +6,8 @@ import app.mockly.global.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.random.RandomGenerator;
 
@@ -56,6 +58,28 @@ class SpatialDistancePolicyTest {
         assertThat(box.radiusMeters()).isEqualTo(3000);
         assertThat(box.minLat()).isLessThan(37.5626);
         assertThat(box.maxLat()).isGreaterThan(37.5626);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "37.55, 127, 3000, 37.57697, 127",
+            "37.55, 127, 3000, 37.52303, 127",
+            "0, 0, 1, 0.000013, 0",
+            "89.5, 0, 50000, 89.78, 63",
+            "-89.9, 0, 30000, -89.9, 180",
+            "0, 179.999, 300, 0, -179.999",
+            "0, -179.999, 300, 0, 179.999"
+    })
+    @DisplayName("반올림한 거리가 반경 이내인 공개점은 고위도와 날짜 변경선에서도 사전 필터를 통과한다")
+    void radiusBox_containsNearbyPoint(double lat, double lng, int radius, double pointLat, double pointLng) {
+        assertThat(policy.calculateDistanceMeters(lat, lng, pointLat, pointLng)).isLessThanOrEqualTo(radius);
+        SpatialDistancePolicy.BoundingBox box = policy.resolveAndValidate(new MeetupSearchCriteria(
+                lat, lng, radius, null, null, null, null, null,
+                null, null, null, null, MeetupSortType.DISTANCE, 1, 20
+        ));
+
+        assertThat(pointLat).isBetween(box.minLat(), box.maxLat());
+        assertThat(pointLng).isBetween(box.minLng(), box.maxLng());
     }
 
     @Test

@@ -135,11 +135,11 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
     @Query(
             value = "SELECT m FROM LocalInterviewMeetup m "
                     + BASE_BOUNDING_BOX_WHERE
-                    + " AND " + HAVERSINE_H_EXPR + " <= :maxHaversineH "
+                    + " AND " + HAVERSINE_H_EXPR + " < :maxHaversineH "
                     + " ORDER BY " + HAVERSINE_H_EXPR + " ASC, m.startsAt ASC, m.id ASC",
             countQuery = "SELECT COUNT(m) FROM LocalInterviewMeetup m "
                     + BASE_BOUNDING_BOX_WHERE
-                    + " AND " + HAVERSINE_H_EXPR + " <= :maxHaversineH"
+                    + " AND " + HAVERSINE_H_EXPR + " < :maxHaversineH"
     )
     Page<LocalInterviewMeetup> searchInRadiusOrderByDistance(
             @Param("viewerId") UUID viewerId,
@@ -162,11 +162,11 @@ public interface LocalInterviewMeetupRepository extends JpaRepository<LocalInter
     @Query(
             value = "SELECT m FROM LocalInterviewMeetup m "
                     + BASE_BOUNDING_BOX_WHERE
-                    + " AND " + HAVERSINE_H_EXPR + " <= :maxHaversineH "
+                    + " AND " + HAVERSINE_H_EXPR + " < :maxHaversineH "
                     + " ORDER BY m.startsAt ASC, " + HAVERSINE_H_EXPR + " ASC, m.id ASC",
             countQuery = "SELECT COUNT(m) FROM LocalInterviewMeetup m "
                     + BASE_BOUNDING_BOX_WHERE
-                    + " AND " + HAVERSINE_H_EXPR + " <= :maxHaversineH"
+                    + " AND " + HAVERSINE_H_EXPR + " < :maxHaversineH"
     )
     Page<LocalInterviewMeetup> searchInRadiusOrderByStartsAt(
             @Param("viewerId") UUID viewerId,
