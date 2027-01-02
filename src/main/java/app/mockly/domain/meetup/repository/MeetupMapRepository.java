@@ -43,9 +43,15 @@ public class MeetupMapRepository {
                 .getResultList();
     }
 
+    public record TileBounds(double west, double east, double north, double south) {
+        public static TileBounds from(MapTile tile) {
+            return new TileBounds(tile.west(), tile.east(), tile.north(), tile.south());
+        }
+    }
+
     public Page<LocalInterviewMeetup> selected(
             UUID viewer, Instant now, MeetupSearchCriteria criteria, BoundingBox box,
-            List<MapTile> tiles, List<UUID> ids
+            List<TileBounds> tiles, List<UUID> ids
     ) {
         var page = PageRequest.of(criteria.page() - 1, criteria.size());
         if (tiles.isEmpty() && ids.isEmpty()) {
@@ -75,14 +81,14 @@ public class MeetupMapRepository {
                 : " ORDER BY " + HAVERSINE_H_EXPR + ", m.startsAt, m.id";
     }
 
-    private String selection(List<MapTile> tiles, List<UUID> ids, Map<String, Object> params) {
+    private String selection(List<TileBounds> tiles, List<UUID> ids, Map<String, Object> params) {
         StringJoiner union = new StringJoiner(" OR ", " AND (", ")");
         if (!ids.isEmpty()) {
             union.add("m.id IN (:ids)");
             params.put("ids", ids);
         }
         for (int i = 0; i < tiles.size(); i++) {
-            MapTile tile = tiles.get(i);
+            TileBounds tile = tiles.get(i);
             // XYZ increases east and south. Only the final column and row own their outer edges.
             String east = tile.east() == 180 ? "<=" : "<";
             String south = tile.south() == -90 ? ">=" : ">";

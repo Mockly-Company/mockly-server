@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static app.mockly.domain.meetup.repository.MeetupMapRepository.TileBounds.from;
 
 class MeetupMapRepositoryTest extends MeetupApiTestSupport {
 
@@ -39,7 +40,7 @@ class MeetupMapRepositoryTest extends MeetupApiTestSupport {
         assertThat(maps.points(viewer, NOW, criteria, box)).containsExactlyInAnyOrder(
                 new Marker(near.getId(), 0, 0.001, 1, 4),
                 new Marker(far.getId(), 0, -0.005, 1, 4));
-        var page = maps.selected(viewer, NOW, criteria, box, List.of(MapTile.at(0, 0, 1)),
+        var page = maps.selected(viewer, NOW, criteria, box, List.of(from(MapTile.at(0, 0, 1))),
                 List.of(near.getId(), far.getId(), far.getId(), corner.getId()));
         assertThat(page.getTotalElements()).isEqualTo(2);
         assertThat(page.getContent()).containsExactly(far);
@@ -54,10 +55,10 @@ class MeetupMapRepositoryTest extends MeetupApiTestSupport {
         point(1, 0, 5);
         var box = spatial.resolveAndValidate(WORLD);
         var viewer = applicantUser.getId();
-        assertThat(maps.selected(viewer, NOW, WORLD, box, List.of(MapTile.at(90, -180, 1)), List.of())
+        assertThat(maps.selected(viewer, NOW, WORLD, box, List.of(from(MapTile.at(90, -180, 1))), List.of())
                 .getContent()).containsExactly(nw);
         assertThat(maps.selected(viewer, NOW, WORLD, box,
-                List.of(MapTile.at(-90, 180, 1), MapTile.at(90, -180, 2)), List.of())
+                List.of(from(MapTile.at(-90, 180, 1)), from(MapTile.at(90, -180, 2))), List.of())
                 .getContent()).containsExactly(origin, nw, se);
     }
 

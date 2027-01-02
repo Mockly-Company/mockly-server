@@ -91,13 +91,25 @@ class MeetupMapPostgresTest extends MeetupApiTestSupport {
     @MockitoSpyBean
     app.mockly.domain.meetup.repository.MeetupMapRepository maps;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "22, 83.496878553", "22, 83.496878554", "22, 83.496878555"
+    })
+    void highZoomBoundaryClusterCanBeSelected(int zoom, double latitude) throws Exception {
+        verifyBoundarySelection(zoom, latitude, null);
+    }
+
     @Test
     void boundaryClusterCanBeSelected() throws Exception {
+        var tile = new MapTile(4,8,1);
+        verifyBoundarySelection(2, tile.north(), tile.id());
+    }
+
+    private void verifyBoundarySelection(int zoom, double latitude, String expectedId) throws Exception {
         userRepository.flush();
-        var tile = new app.mockly.domain.meetup.service.MapTile(4,8,1);
         var sample = saveMeetup("경계");
         jdbc.update("update local_interview_meetup set approximate_latitude=?, approximate_longitude=10 where id=?",
-                tile.north(),sample.getId());
+                latitude,sample.getId());
         jdbc.execute("""
                 insert into local_interview_meetup
                 select (jsonb_populate_record(null::local_interview_meetup,
@@ -106,10 +118,11 @@ class MeetupMapPostgresTest extends MeetupApiTestSupport {
                 """);
         var request = objectMapper.readValue("""
                 {"searchCondition":{"bounds":{"swLat":80,"swLng":9,"neLat":85,"neLng":11}},
-                 "zoomLevel":2,"viewportBounds":{"swLat":80,"swLng":9,"neLat":85,"neLng":11}}
-                """, GetMeetupMarkersRequest.class);
+                 "zoomLevel":%d,"viewportBounds":{"swLat":80,"swLng":9,"neLat":85,"neLng":11}}
+                """.formatted(zoom), GetMeetupMarkersRequest.class);
         var cluster = service.markers(applicantUser.getId(),request).clusters().getFirst();
-        assertThat(cluster.clusterId()).isEqualTo(tile.id());
+        assertThat(cluster.meetupCount()).isEqualTo(501);
+        if (expectedId != null) assertThat(cluster.clusterId()).isEqualTo(expectedId);
         var selection = new app.mockly.domain.meetup.dto.request.SearchMeetupClustersRequest(
                 request.searchCondition(),request.filters(),java.util.List.of(cluster.clusterId()),
                 java.util.List.of(),null,1,20);

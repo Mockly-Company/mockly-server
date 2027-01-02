@@ -59,7 +59,9 @@ public class MeetupMapService {
         var criteria = request.criteria();
         var box = prepare(viewer, criteria);
         var tiles = request.clusterIds().stream().distinct().map(MapTile::parse).toList();
-        var page = repository.selected(viewer, Instant.now(), criteria, box, tiles,
+        var bounds = searchPlan.isPostgres() ? postgres.bounds(tiles)
+                : tiles.stream().map(MeetupMapRepository.TileBounds::from).toList();
+        var page = repository.selected(viewer, Instant.now(), criteria, box, bounds,
                 request.meetupIds().stream().distinct().toList());
         var rows = page.getContent().stream().map(meetup -> {
             Integer meters = box.radiusMode() ? spatial.calculateDistanceMeters(

@@ -45,6 +45,26 @@ public class PostgresGridRepository {
                 * sin((m.approximate_longitude-:lng)*0.008726646259971648) < :h
             """;
 
+    // libm rounding can differ from Java at a nanodegree boundary. Use one expression for both paths.
+    private static final String LATITUDE = "round(degrees(atan(sinh(pi()*(1-2.0::float8*%s/n))))*1e9)/1e9";
+
+    public List<MeetupMapRepository.TileBounds> bounds(List<MapTile> tiles) {
+        if (tiles.isEmpty()) return List.of();
+        var params = new MapSqlParameterSource()
+                .addValue("rows", tiles.stream().map(MapTile::y).toArray(Integer[]::new))
+                .addValue("sizes", tiles.stream().map(t -> 1 << t.level()).toArray(Integer[]::new));
+        return jdbc.query("""
+                select case when y=0 then 90 else %s end north,
+                       case when y=n-1 then -90 else %s end south, ord
+                from unnest(:rows::int[], :sizes::int[]) with ordinality as t(y,n,ord)
+                """.formatted(LATITUDE.formatted("y"), LATITUDE.formatted("(y+1)")), params,
+                (rs, i) -> {
+                    var tile = tiles.get(rs.getInt("ord") - 1);
+                    return new MeetupMapRepository.TileBounds(tile.west(), tile.east(),
+                            rs.getDouble("north"), rs.getDouble("south"));
+                });
+    }
+
     // Match MapTile.at: east and south own internal boundaries; clamp world edges.
     private static final String PROJECT = """
             ), locations as (
@@ -52,7 +72,7 @@ public class PostgresGridRepository {
                      min(current_participants) current_participants,min(max_participants) max_participants
               from eligible group by lat,lng
             ), projected as materialized (
-              select *, least(:n-1, floor((lng+180)/360*:n)::int) col,
+              select *, :n n, least(:n-1, floor((lng+180)/360*:n)::int) col,
                  greatest(0,least(:n-1,floor((1-ln(tan(pi()/4+radians(
                      greatest(-85.0511287798066,least(85.0511287798066,lat)))/2))/pi())/2*:n)::int)) rownum,
                  lat between :vs and :vn and lng between :vw and :ve visible
@@ -60,12 +80,12 @@ public class PostgresGridRepository {
             ), points as (
               select *, col - case when lng < col*360.0::float8/:n-180 then 1 else 0 end x,
                  rownum + case
-                   when rownum>0 and lat>round(degrees(atan(sinh(pi()*(1-2.0::float8*rownum/:n))))*1e9)/1e9 then -1
-                   when rownum<:n-1 and lat<=round(degrees(atan(sinh(pi()*(1-2.0::float8*(rownum+1)/:n))))*1e9)/1e9 then 1
+                   when rownum>0 and lat>%s then -1
+                   when rownum<:n-1 and lat<=%s then 1
                    else 0 end y
               from projected
             )
-            """;
+            """.formatted(LATITUDE.formatted("rownum"), LATITUDE.formatted("(rownum+1)"));
 
     private static final String REPRESENTATIVES = """
             , means as (
